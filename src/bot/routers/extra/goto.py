@@ -4,8 +4,10 @@ from aiogram.types import CallbackQuery
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from loguru import logger
 
+from src.bot.routers.subscription.handlers import ONE_TAP_RENEW_KEY
 from src.bot.states import DashboardUser, Subscription, state_from_string
 from src.core.constants import GOTO_PREFIX, PURCHASE_PREFIX
+from src.core.enums import PurchaseType
 from src.core.utils.formatters import format_user_log as log
 from src.models.dto import UserDto
 
@@ -22,13 +24,13 @@ async def on_goto(callback: CallbackQuery, dialog_manager: DialogManager, user: 
     data = callback.data.removeprefix(GOTO_PREFIX)  # type: ignore[union-attr]
 
     if data.startswith(PURCHASE_PREFIX):
-        # TODO: Implement a transition to a specific type of purchase
-        # There shit with data...
+        is_renew = data == f"{PURCHASE_PREFIX}{PurchaseType.RENEW}"
         await dialog_manager.bg(
             user_id=user.telegram_id,
             chat_id=user.telegram_id,
         ).start(
             state=Subscription.MAIN,
+            data={ONE_TAP_RENEW_KEY: True} if is_renew else None,
             mode=StartMode.RESET_STACK,
             show_mode=ShowMode.DELETE_AND_SEND,
         )

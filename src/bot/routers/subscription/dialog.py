@@ -46,6 +46,7 @@ from .handlers import (
     on_plan_select,
     on_promocode_input,
     on_subscription_plans,
+    on_subscription_start,
     on_trial_monthly_upgrade,
 )
 
@@ -448,4 +449,5 @@ router = Dialog(
     failed,
     proxy_confirm,
     proxy_success,
+    on_start=on_subscription_start,
 )

@@ -66,6 +66,7 @@ PAYMENT_CACHE_KEY = "payment_cache"
 CURRENT_DURATION_KEY = "selected_duration"
 CURRENT_METHOD_KEY = "selected_payment_method"
 CRYPTO_ASSET_KEY = "selected_crypto_asset"
+ONE_TAP_RENEW_KEY = "one_tap_renew"
 
 
 class CachedPaymentData(TypedDict):
@@ -449,6 +450,56 @@ async def on_buy_proxy(
             "price": format_stars(amount),
             "rubles": 0,
         },
+    )
+
+
+@inject
+async def on_subscription_start(
+    start_data: Optional[dict],
+    dialog_manager: DialogManager,
+    billing: FromDishka[BillingClient],
+    experiment_service: FromDishka[ExperimentService],
+    channel_incentive_service: FromDishka[ChannelIncentiveService],
+    notification_service: FromDishka[NotificationService],
+    redis_client: FromDishka[Redis],
+) -> None:
+    user: UserDto = dialog_manager.middleware_data[USER_KEY]
+
+    if not (start_data or {}).get(ONE_TAP_RENEW_KEY) or not user.current_subscription:
+        return
+
+    billing_plans = await billing.get_available_plans(user.telegram_id)
+    plans = [billing_plan_to_dto(bp) for bp in billing_plans]
+    snapshot = user.current_subscription.plan
+    plan = SubscriptionService.find_matching_plan(plan_snapshot=snapshot, plans=plans)
+
+    if not plan:
+        logger.warning(f"{log(user)} One-tap renew found no matching plan")
+        await notification_service.notify_user(
+            user=user,
+            payload=MessagePayload(i18n_key="ntf-subscription-renew-plan-unavailable"),
+        )
+        return
+
+    logger.info(f"{log(user)} One-tap renew of plan '{plan.id}' for '{snapshot.duration}' days")
+    DialogDataAdapter(dialog_manager).save(plan)
+    dialog_manager.dialog_data["purchase_type"] = PurchaseType.RENEW
+    dialog_manager.dialog_data["only_single_plan"] = True
+
+    if not any(duration.days == snapshot.duration for duration in plan.durations):
+        await dialog_manager.switch_to(state=Subscription.DURATION)
+        return
+
+    await on_duration_select(
+        None,
+        None,
+        dialog_manager,
+        snapshot.duration,
+        billing=billing,
+        experiment_service=experiment_service,
+        channel_incentive_service=channel_incentive_service,
+        notification_service=notification_service,
+        redis_client=redis_client,
     )
 
 
