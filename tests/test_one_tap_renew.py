@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from aiogram_dialog import ShowMode, StartMode
+
+from src.bot.routers.extra.goto import on_goto
+from src.bot.routers.subscription import handlers
+from src.bot.routers.subscription.handlers import ONE_TAP_RENEW_KEY, on_subscription_start
+from src.bot.states import Subscription
+from src.core.constants import GOTO_PREFIX, PURCHASE_PREFIX, USER_KEY
+from src.core.enums import PurchaseType
+from src.infrastructure.billing.models import BillingPlan, BillingPlanDuration
+from src.models.dto import PlanDto
+from tests.conftest import (
+    make_dialog_manager,
+    make_experiment_service,
+    make_subscription,
+    make_user,
+    unwrap_inject,
+)
+
+
+def _billing_plan(plan_id: int = 2, days: list[int] | None = None) -> BillingPlan:
+    return BillingPlan(
+        ID=plan_id,
+        Name="🚀 Про",
+        Type="BOTH",
+        TrafficLimit=300,
+        DeviceLimit=6,
+        TrafficLimitStrategy="MONTH",
+        InternalSquads=[],
+        Durations=[
+            BillingPlanDuration(ID=i, PlanID=plan_id, Days=d)
+            for i, d in enumerate(days or [30, 90], 1)
+        ],
+    )
+
+
+def _goto_setup(purchase_type: PurchaseType):
+    user = make_user()
+    callback = MagicMock()
+    callback.data = f"{GOTO_PREFIX}{PURCHASE_PREFIX}{purchase_type}"
+    callback.answer = AsyncMock()
+    bg = MagicMock()
+    bg.start = AsyncMock()
+    dm = MagicMock()
+    dm.bg.return_value = bg
+    return callback, dm, bg, user
+
+
+class TestGotoRenew:
+    async def test_renew_starts_subscription_dialog_with_one_tap_flag(self):
+        callback, dm, bg, user = _goto_setup(PurchaseType.RENEW)
+
+        await on_goto(callback, dm, user)
+
+        bg.start.assert_awaited_once_with(
+            state=Subscription.MAIN,
+            data={ONE_TAP_RENEW_KEY: True},
+            mode=StartMode.RESET_STACK,
+            show_mode=ShowMode.DELETE_AND_SEND,
+        )
+
+    async def test_new_purchase_opens_subscription_menu_without_flag(self):
+        callback, dm, bg, user = _goto_setup(PurchaseType.NEW)
+
+        await on_goto(callback, dm, user)
+
+        assert bg.start.await_args.kwargs.get("data") is None
+
+
+def _start_setup(plans: list[BillingPlan], with_subscription: bool = True):
+    user = make_user(subscription=make_subscription() if with_subscription else None)
+    dm = make_dialog_manager()
+    dm.middleware_data[USER_KEY] = user
+    dm.switch_to = AsyncMock()
+    billing = AsyncMock()
+    billing.get_available_plans.return_value = plans
+    ntf = AsyncMock()
+    exp = make_experiment_service()
+    channel = AsyncMock()
+    redis_client = AsyncMock()
+    return dm, billing, ntf, exp, channel, redis_client
+
+
+class TestOnSubscriptionStart:
+    async def test_renew_goes_straight_to_checkout_for_current_plan_and_duration(self):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup(
+            [_billing_plan(1), _billing_plan(2)]
+        )
+        raw_fn = unwrap_inject(on_subscription_start)
+
+        with patch.object(handlers, "on_duration_select", new=AsyncMock()) as select:
+            await raw_fn({ONE_TAP_RENEW_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
+
+        select.assert_awaited_once()
+        assert select.await_args.args[3] == 30
+        assert dm.dialog_data["purchase_type"] == PurchaseType.RENEW
+        assert dm.dialog_data["only_single_plan"] is True
+        assert handlers.DialogDataAdapter(dm).load(PlanDto).id == 2
+        dm.switch_to.assert_not_awaited()
+
+    async def test_renew_shows_durations_when_current_duration_is_gone(self):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(2, [90, 365])])
+        raw_fn = unwrap_inject(on_subscription_start)
+
+        with patch.object(handlers, "on_duration_select", new=AsyncMock()) as select:
+            await raw_fn({ONE_TAP_RENEW_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
+
+        select.assert_not_awaited()
+        dm.switch_to.assert_awaited_once_with(state=Subscription.DURATION)
+
+    async def test_renew_without_matching_plan_stays_on_menu_and_says_why(self):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(7)])
+        raw_fn = unwrap_inject(on_subscription_start)
+
+        await raw_fn({ONE_TAP_RENEW_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
+
+        dm.switch_to.assert_not_awaited()
+        payload = ntf.notify_user.call_args.kwargs["payload"]
+        assert payload.i18n_key == "ntf-subscription-renew-plan-unavailable"
+
+    async def test_plain_start_leaves_menu_untouched(self):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(2)])
+        raw_fn = unwrap_inject(on_subscription_start)
+
+        await raw_fn(None, dm, billing, exp, channel, ntf, redis_client)
+
+        billing.get_available_plans.assert_not_awaited()
+        dm.switch_to.assert_not_awaited()
+
+    async def test_renew_without_subscription_leaves_menu_untouched(self):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup(
+            [_billing_plan(2)], with_subscription=False
+        )
+        raw_fn = unwrap_inject(on_subscription_start)
+
+        await raw_fn({ONE_TAP_RENEW_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
+
+        billing.get_available_plans.assert_not_awaited()
+        dm.switch_to.assert_not_awaited()
