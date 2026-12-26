@@ -169,16 +169,15 @@ class RemnawaveService(BaseService):
                 )
             logger.info(f"Restarted Hysteria canary node '{node.name}' after beta enrollment")
 
-    @redis_cache(prefix="help:countries_up", ttl=TIME_1M)
-    async def get_countries_up(self) -> dict[str, bool]:
-        """Country code -> every enabled exit there is connected to the panel."""
+    @redis_cache(prefix="help:nodes_by_country", ttl=TIME_1M)
+    async def get_nodes_by_country(self) -> dict[str, list[bool]]:
+        """Country code -> for each enabled exit there, whether the panel is connected to it."""
         nodes = await self.remnawave.nodes.get_all_nodes()
-        countries: dict[str, bool] = {}
+        countries: dict[str, list[bool]] = {}
         for node in nodes.root:
-            if node.is_disabled or HYSTERIA_CANARY_NODE_MARKER in node.name.lower():
+            if node.is_disabled or HYSTERIA_CANARY_NODE_MARKER in node.name.strip().casefold():
                 continue
-            code = node.country_code.upper()
-            countries[code] = countries.get(code, True) and node.is_connected
+            countries.setdefault(node.country_code.upper(), []).append(node.is_connected)
         return countries
 
     async def enroll_beta_tester(self, user: UserDto) -> BetaTesterEnrollmentResult:

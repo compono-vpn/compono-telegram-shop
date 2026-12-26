@@ -101,7 +101,9 @@ Turn it on only after the owner approved every text in `assets/translations/ru/h
   the subscription link. `/paysupport` (refunds) always goes to a person.
 - A check that fails or takes over 5 s says "could not check", not "all fine". Server state is what the panel sees, not
   whether a Russian network can reach the server.
-- A completed payment that still covers today without a paid plan is `NOT_APPLIED`: no «Помогло», no plans, only a person.
+- Nobody who may have paid is asked to pay again: with a payment that is unapplied, activating (first 5 minutes), pending
+  or impossible to check, no screen shows «Выбрать тариф». `NOT_APPLIED` = the plan ends earlier than the last payment
+  says, or there is no plan while the stacked payments still cover today; it wins over newer invoices.
 - Metric `bot_help_topics_total{topic,result}` (`opened`, `solved`).
 
 ## TV pairing (COM-202, needs compono-api `feat/tv-pairing` deployed first)

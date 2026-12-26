@@ -22,6 +22,10 @@ from src.services.remnawave import RemnawaveService
 
 CHECK_TIMEOUT_SECONDS = 5
 MOSCOW = ZoneInfo("Europe/Moscow")
+UNLIMITED = datetime(2099, 1, 1, tzinfo=timezone.utc)
+EXPIRY_TOLERANCE = timedelta(days=1)
+ACTIVATION_GRACE = timedelta(minutes=5)
+MANUAL_GRANT = "MANUAL_GRANT"
 
 COUNTRY_LABELS = {
     "CH": "🇨🇭 Швейцария",
@@ -47,6 +51,7 @@ class PlanState(StrEnum):
 class PaymentState(StrEnum):
     NONE = auto()
     PENDING = auto()
+    ACTIVATING = auto()
     APPLIED = auto()
     NOT_APPLIED = auto()
     ENDED = auto()
@@ -89,60 +94,73 @@ def plan_until(subscription: Optional[BaseSubscriptionDto]) -> str:
     return subscription.expire_at.astimezone(MOSCOW).strftime("%d.%m.%Y")
 
 
-def _created_at(transaction: BillingTransaction) -> datetime:
-    created = transaction.CreatedAt or datetime.min.replace(tzinfo=timezone.utc)
-    return created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+def _utc(value: Optional[datetime]) -> datetime:
+    value = value or datetime.min.replace(tzinfo=timezone.utc)
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-def _still_covers(transaction: BillingTransaction) -> bool:
+def _paid_until(start: datetime, transaction: BillingTransaction) -> datetime:
     duration = transaction.Plan.duration if transaction.Plan else 0
-    if duration <= 0:
-        return duration == -1
-    return _created_at(transaction) + timedelta(days=duration) > datetime_now()
+    return UNLIMITED if duration == -1 else start + timedelta(days=max(duration, 0))
+
+
+def _is_vpn_payment(transaction: BillingTransaction) -> bool:
+    return (
+        not transaction.IsTest
+        and transaction.Plan is not None
+        and transaction.Plan.type != PlanType.PROXY
+        and transaction.GatewayType != MANUAL_GRANT
+    )
+
+
+def _is_applied(
+    completed: list[BillingTransaction], subscription: Optional[BaseSubscriptionDto]
+) -> bool:
+    if not completed:
+        return True
+    if subscription and plan_state(subscription) in (PlanState.ACTIVE, PlanState.LIMITED):
+        last = completed[-1]
+        due = min(_paid_until(_utc(last.CreatedAt), last), UNLIMITED)
+        return subscription.is_unlimited or subscription.expire_at >= due - EXPIRY_TOLERANCE
+    end = _utc(None)
+    for transaction in completed:
+        end = min(
+            _paid_until(max(end, _utc(transaction.CreatedAt)), transaction),
+            UNLIMITED,
+        )
+        if end == UNLIMITED:
+            break
+    return end <= datetime_now()
 
 
 def payment_state(
     transactions: Iterable[BillingTransaction],
     subscription: Optional[BaseSubscriptionDto],
 ) -> PaymentState:
-    trial_plan_id = subscription.plan.id if subscription and subscription.is_trial else None
-    relevant = sorted(
-        (
-            t
-            for t in transactions
-            if not t.IsTest
-            and t.Plan is not None
-            and t.Plan.type != PlanType.PROXY
-            and t.Plan.id != trial_plan_id
-        ),
-        key=_created_at,
-        reverse=True,
-    )
+    """What the customer may be told about their payments.
+
+    A paid but missing plan wins over everything newer, so nobody who has paid is asked to pay
+    again. Billing completes a payment first and creates the plan up to a minute later, hence
+    ACTIVATING. Renewals add to the remaining time, so without a plan the payments are stacked. A
+    refund takes back only its own days in billing, so the other payments still count.
+    """
+    relevant = sorted(filter(_is_vpn_payment, transactions), key=lambda t: _utc(t.CreatedAt))
     if not relevant:
         return PaymentState.NONE
 
-    latest = relevant[0].Status
+    completed = [t for t in relevant if t.Status == TransactionStatus.COMPLETED]
+    if not _is_applied(completed, subscription):
+        finished_at = _utc(completed[-1].UpdatedAt or completed[-1].CreatedAt)
+        if datetime_now() - finished_at < ACTIVATION_GRACE:
+            return PaymentState.ACTIVATING
+        return PaymentState.NOT_APPLIED
+
+    latest = relevant[-1].Status
     if latest == TransactionStatus.PENDING:
         return PaymentState.PENDING
-
-    has_paid_plan = plan_state(subscription) in (PlanState.ACTIVE, PlanState.LIMITED)
-    settled = next(
-        (
-            t
-            for t in relevant
-            if t.Status in (TransactionStatus.COMPLETED, TransactionStatus.REFUNDED)
-        ),
-        None,
-    )
-    covering = (
-        settled is not None
-        and settled.Status == TransactionStatus.COMPLETED
-        and _still_covers(settled)
-    )
-    if covering and not has_paid_plan:
-        return PaymentState.NOT_APPLIED
     if latest == TransactionStatus.COMPLETED:
-        return PaymentState.APPLIED if has_paid_plan else PaymentState.ENDED
+        has_plan = plan_state(subscription) in (PlanState.ACTIVE, PlanState.LIMITED)
+        return PaymentState.APPLIED if has_plan else PaymentState.ENDED
     if latest == TransactionStatus.REFUNDED:
         return PaymentState.REFUNDED
     return PaymentState.FAILED
@@ -166,18 +184,18 @@ async def check_payment(
 async def check_servers(remnawave_service: RemnawaveService) -> ServersCheck:
     try:
         countries = await asyncio.wait_for(
-            remnawave_service.get_countries_up(), CHECK_TIMEOUT_SECONDS
+            remnawave_service.get_nodes_by_country(), CHECK_TIMEOUT_SECONDS
         )
     except Exception:
         logger.opt(exception=True).warning("Help: server check failed")
         return ServersCheck(ServersState.UNKNOWN)
     if not countries:
         return ServersCheck(ServersState.UNKNOWN)
+    if not any(up for nodes in countries.values() for up in nodes):
+        return ServersCheck(ServersState.ALL_DOWN)
     down = tuple(
-        COUNTRY_LABELS.get(code, code) for code, is_up in sorted(countries.items()) if not is_up
+        COUNTRY_LABELS.get(code, code)
+        for code, nodes in sorted(countries.items())
+        if not all(nodes)
     )
-    if not down:
-        return ServersCheck(ServersState.UP)
-    if len(down) == len(countries):
-        return ServersCheck(ServersState.ALL_DOWN, down)
-    return ServersCheck(ServersState.PARTLY_DOWN, down)
+    return ServersCheck(ServersState.PARTLY_DOWN if down else ServersState.UP, down)

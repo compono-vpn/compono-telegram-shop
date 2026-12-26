@@ -37,12 +37,20 @@ from src.services.help_checks import (
     plan_state,
 )
 from src.services.remnawave import RemnawaveService
-from tests.conftest import make_config, make_dialog_manager, make_subscription, make_user, unwrap_inject
+from tests.conftest import (
+    make_config,
+    make_dialog_manager,
+    make_subscription,
+    make_user,
+    unwrap_inject,
+)
+from tests.test_menu_getter import _call_menu_getter
 
 PAID = make_subscription()
 TRIAL = make_subscription(plan_id=9, is_trial=True)
 EXPIRED = make_subscription(active=False)
 LIMITED = make_subscription().model_copy(update={"status": SubscriptionStatus.LIMITED})
+ENDS_SOON = make_subscription().model_copy(update={"expire_at": datetime_now() + timedelta(days=3)})
 DISABLED = make_subscription().model_copy(update={"status": SubscriptionStatus.DISABLED})
 FAKE_TOKEN = "abc123"
 
@@ -56,10 +64,13 @@ GETTERS = {
 }
 
 
-def tx(status="COMPLETED", age_days=1, duration=30, plan_id=2, plan_type="BOTH", is_test=False):
+def tx(
+    status="COMPLETED", age_days=1, duration=30, plan_id=2, plan_type="BOTH", is_test=False, gateway="PLATEGA"
+):
     return BillingTransaction(
         Status=status,
         IsTest=is_test,
+        GatewayType=gateway,
         Plan=BillingPlanSnapshot(id=plan_id, type=plan_type, duration=duration),
         CreatedAt=datetime_now() - timedelta(days=age_days),
     )
@@ -92,17 +103,20 @@ def window(state):
 
 async def topic_data(topic, user, transactions=(), countries=None):
     billing = AsyncMock()
-    billing.list_transactions.return_value = list(transactions)
+    if transactions is None:
+        billing.list_transactions.side_effect = RuntimeError("billing down")
+    else:
+        billing.list_transactions.return_value = list(transactions)
     remnawave = AsyncMock()
-    remnawave.get_countries_up.return_value = {"FI": True, "SE": True} if countries is None else countries
+    remnawave.get_nodes_by_country.return_value = {"FI": [True], "SE": [True]} if countries is None else countries
     kwargs = {"dialog_manager": manager(user), "config": make_config(), "user": user, "i18n": translator()}
     if topic == HelpTopic.CONNECT:
         kwargs["remnawave_service"] = remnawave
-    if topic in (HelpTopic.PAID, HelpTopic.PAY):
+    if topic in (HelpTopic.CONNECT, HelpTopic.PAID, HelpTopic.PAY, HelpTopic.LINK):
         kwargs["billing"] = billing
     data = await unwrap_inject(GETTERS[topic])(**kwargs)
     assert {c[0] for c in billing.method_calls} <= {"list_transactions"}
-    assert {c[0] for c in remnawave.method_calls} <= {"get_countries_up"}
+    assert {c[0] for c in remnawave.method_calls} <= {"get_nodes_by_country"}
     return data
 
 
@@ -155,14 +169,20 @@ def test_plan_state(subscription, expected):
         ([tx()], EXPIRED, PaymentState.NOT_APPLIED),
         ([tx(duration=-1, age_days=400)], None, PaymentState.NOT_APPLIED),
         ([tx(age_days=40)], EXPIRED, PaymentState.ENDED),
-        ([tx(plan_id=9)], TRIAL, PaymentState.NONE),
+        ([tx(age_days=0)], None, PaymentState.ACTIVATING),
+        ([tx()], ENDS_SOON, PaymentState.NOT_APPLIED),
+        ([tx(age_days=31), tx(age_days=50)], EXPIRED, PaymentState.NOT_APPLIED),
+        ([tx(age_days=31), tx(age_days=90)], EXPIRED, PaymentState.ENDED),
+        ([tx("PENDING", 0), tx()], TRIAL, PaymentState.NOT_APPLIED),
+        ([tx(gateway="MANUAL_GRANT")], None, PaymentState.NONE),
         ([tx(plan_type="PROXY")], None, PaymentState.NONE),
         ([tx(is_test=True)], None, PaymentState.NONE),
         ([tx("PENDING", 0), tx()], PAID, PaymentState.PENDING),
         ([tx(age_days=5), tx("CANCELED")], PAID, PaymentState.FAILED),
         ([tx(age_days=5), tx("CANCELED")], TRIAL, PaymentState.NOT_APPLIED),
-        ([tx("REFUNDED"), tx(age_days=5)], EXPIRED, PaymentState.REFUNDED),
-        ([tx("CANCELED"), tx("REFUNDED", 2), tx(age_days=5)], EXPIRED, PaymentState.FAILED),
+        ([tx("REFUNDED"), tx(age_days=40)], EXPIRED, PaymentState.REFUNDED),
+        ([tx("REFUNDED"), tx(age_days=5)], EXPIRED, PaymentState.NOT_APPLIED),
+        ([tx("CANCELED"), tx("REFUNDED", 2)], EXPIRED, PaymentState.FAILED),
     ],
 )
 def test_payment_state(transactions, subscription, expected):
@@ -173,7 +193,7 @@ async def test_failed_checks_are_unknown_not_an_error():
     billing = AsyncMock()
     billing.list_transactions.side_effect = RuntimeError("billing down")
     remnawave = AsyncMock()
-    remnawave.get_countries_up.side_effect = RuntimeError("panel down")
+    remnawave.get_nodes_by_country.side_effect = RuntimeError("panel down")
     assert await check_payment(billing, 1, None) == PaymentState.UNKNOWN
     assert (await check_servers(remnawave)).state == ServersState.UNKNOWN
 
@@ -196,7 +216,7 @@ async def test_countries_up_skips_disabled_and_canary_nodes():
             ]
         )
     )
-    assert await RemnawaveService.get_countries_up(service) == {"FI": True, "LT": False}
+    assert await RemnawaveService.get_nodes_by_country(service) == {"FI": [True], "LT": [True, False]}
 
 
 @pytest.mark.parametrize("topic", list(HelpTopic))
@@ -226,7 +246,7 @@ async def test_main_and_solved_screens_offer_a_person():
 
 async def test_connect_names_the_country_that_is_down():
     text, shown = await render(
-        HelpTopic.CONNECT, make_user(subscription=PAID), countries={"FI": False, "SE": True}
+        HelpTopic.CONNECT, make_user(subscription=PAID), countries={"FI": [False], "SE": [True]}
     )
     assert "Финляндия" in text and "Швеция" not in text
     assert "Попробуйте по порядку" in text
@@ -234,7 +254,7 @@ async def test_connect_names_the_country_that_is_down():
 
 
 async def test_connect_gives_no_steps_when_every_server_is_down():
-    text, _ = await render(HelpTopic.CONNECT, make_user(subscription=PAID), countries={"FI": False})
+    text, _ = await render(HelpTopic.CONNECT, make_user(subscription=PAID), countries={"FI": [False], "SE": [False]})
     assert "сбой на наших серверах" in text
     assert "Попробуйте по порядку" not in text
 
@@ -246,12 +266,53 @@ async def test_connect_offers_plans_only_when_a_plan_would_help():
         assert ("guide" in shown) is (subscription is PAID)
 
 
-async def test_paid_but_not_applied_goes_to_a_person():
-    for topic in (HelpTopic.PAID, HelpTopic.PAY):
-        text, shown = await render(topic, make_user(subscription=TRIAL), transactions=[tx()])
-        assert "подписка не включилась" in text
-        assert not {"solved", "plans", "guide"} & shown.keys()
-        assert "подписка не включилась" in person_text(shown)
+@pytest.mark.parametrize("topic", [HelpTopic.CONNECT, HelpTopic.PAID, HelpTopic.PAY, HelpTopic.LINK])
+@pytest.mark.parametrize("subscription", [None, EXPIRED])
+@pytest.mark.parametrize(
+    ("transactions", "to_person"),
+    [
+        ([tx()], True),
+        ([tx(), tx("PENDING", 0)], True),
+        ([tx(), tx("CANCELED", 0)], True),
+        ([tx(age_days=0)], False),
+        ([tx("PENDING", 0)], False),
+        (None, True),
+    ],
+)
+async def test_nobody_who_may_have_paid_is_asked_to_pay_again(
+    topic, subscription, transactions, to_person
+):
+    text, shown = await render(topic, make_user(subscription=subscription), transactions=transactions)
+    assert re.search("не платите второй раз|[Пп]латить ещё раз не нужно", text)
+    assert not re.search("[Вв]ыберите тариф|[Пп]родлите", text)
+    assert not {"plans", "guide"} & shown.keys()
+    assert ("solved" in shown) is not to_person
+    assert "Последняя оплата" in person_text(shown)
+
+
+@pytest.mark.parametrize("transactions", [(), (tx("CANCELED"),), (tx("PENDING", 0),), (tx(),)])
+async def test_paid_screen_always_tells_an_active_customer_the_plan_works(transactions):
+    text, _ = await render(HelpTopic.PAID, make_user(subscription=PAID), transactions=transactions)
+    assert "работает до" in text and "оплаты не видно" not in text
+
+
+async def test_used_up_traffic_is_named_on_every_plan_screen():
+    for topic in (HelpTopic.CONNECT, HelpTopic.PAID, HelpTopic.LINK):
+        text, _ = await render(topic, make_user(subscription=LIMITED), transactions=[tx()])
+        assert "трафик по тарифу закончился" in text
+
+
+async def test_one_node_down_in_every_country_is_not_a_full_outage():
+    remnawave = AsyncMock()
+    remnawave.get_nodes_by_country.return_value = {"FI": [True, False], "SE": [True, False]}
+    assert (await check_servers(remnawave)).state == ServersState.PARTLY_DOWN
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_the_setting_reaches_the_main_menu(enabled):
+    config = make_config()
+    config.help_menu_enabled = enabled
+    assert (await _call_menu_getter(config=config))["help_menu"] is enabled
 
 
 async def test_link_shows_the_customers_own_link_only_while_it_works():

@@ -34,7 +34,9 @@ class HelpTopic(StrEnum):
 
 
 WORKING_PLANS = (PlanState.ACTIVE, PlanState.TRIAL)
+PAID_PLANS = (PlanState.ACTIVE, PlanState.LIMITED)
 NEEDS_PERSON = (PaymentState.NOT_APPLIED, PaymentState.UNKNOWN)
+DO_NOT_PAY_AGAIN = (*NEEDS_PERSON, PaymentState.ACTIVATING, PaymentState.PENDING)
 
 
 def _person_url(config: AppConfig, text: str) -> str:
@@ -66,11 +68,28 @@ def _topic_data(
         "plan_date": date,
         "plan_until": until,
         "plan_works": state in WORKING_PLANS,
+        "has_paid_plan": int(state in PAID_PLANS),
         "guide_url": SubscriptionService.build_connect_url(subscription.url, config.website_url)
         if subscription and subscription.url
         else "",
         "solvable": True,
+        "show_plans": False,
+        "show_guide": False,
     }
+
+
+async def _plan_view(
+    user: UserDto, billing: BillingClient, i18n: TranslatorRunner
+) -> tuple[str, bool, str]:
+    """Which plan text to show, whether buying may be offered, and the line for the person."""
+    state = plan_state(user.current_subscription)
+    if state in WORKING_PLANS:
+        return state.value, False, ""
+    payment = await check_payment(billing, user.telegram_id, user.current_subscription)
+    extra = i18n.get("help-extra-payment", state=payment.value)
+    if payment in DO_NOT_PAY_AGAIN:
+        return payment.value, False, extra
+    return state.value, state != PlanState.DISABLED, extra
 
 
 @inject
@@ -89,19 +108,25 @@ async def connect_getter(
     config: AppConfig,
     user: UserDto,
     i18n: FromDishka[TranslatorRunner],
+    billing: FromDishka[BillingClient],
     remnawave_service: FromDishka[RemnawaveService],
     **kwargs: Any,
 ) -> dict[str, Any]:
+    view, may_buy, payment_line = await _plan_view(user, billing, i18n)
     servers = await check_servers(remnawave_service)
     down = ", ".join(servers.down)
-    extra = i18n.get("help-extra-servers", state=servers.state.value, down=down)
+    servers_line = i18n.get("help-extra-servers", state=servers.state.value, down=down)
+    extra = "\n".join(filter(None, (payment_line, servers_line)))
     data = _topic_data(config, user, i18n, HelpTopic.CONNECT, extra)
     return {
         **data,
+        "plan_view": view,
         "servers_state": servers.state.value,
         "servers_down": down,
         "show_steps": int(data["plan_works"] and servers.state != ServersState.ALL_DOWN),
-        "show_plans": not data["plan_works"] and data["plan_state"] != PlanState.DISABLED,
+        "show_plans": may_buy,
+        "show_guide": bool(data["plan_works"] and data["guide_url"]),
+        "solvable": view not in NEEDS_PERSON,
     }
 
 
@@ -114,13 +139,23 @@ async def _payment_data(
 ) -> dict[str, Any]:
     payment = await check_payment(billing, user.telegram_id, user.current_subscription)
     extra = i18n.get("help-extra-payment", state=payment.value)
+    data = _topic_data(config, user, i18n, topic, extra)
+    plan_note = {PlanState.ACTIVE: "works", PlanState.LIMITED: "limited"}.get(
+        data["plan_state"], "no"
+    )
     return {
-        **_topic_data(config, user, i18n, topic, extra),
+        **data,
         "payment_state": payment.value,
+        "plan_note": plan_note if payment not in NEEDS_PERSON else "no",
         "solvable": payment not in NEEDS_PERSON,
-        "show_guide": payment == PaymentState.APPLIED,
-        "show_plans": payment == PaymentState.ENDED
-        or (topic == HelpTopic.PAY and payment != PaymentState.NOT_APPLIED),
+        "show_guide": bool(
+            topic == HelpTopic.PAID
+            and payment not in DO_NOT_PAY_AGAIN
+            and data["plan_state"] == PlanState.ACTIVE
+            and data["guide_url"]
+        ),
+        "show_plans": payment not in DO_NOT_PAY_AGAIN
+        and (topic == HelpTopic.PAY or payment == PaymentState.ENDED),
     }
 
 
@@ -154,12 +189,23 @@ async def link_getter(
     config: AppConfig,
     user: UserDto,
     i18n: FromDishka[TranslatorRunner],
+    billing: FromDishka[BillingClient],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    data = _topic_data(config, user, i18n, HelpTopic.LINK)
+    view, may_buy, extra = await _plan_view(user, billing, i18n)
+    data = _topic_data(config, user, i18n, HelpTopic.LINK, extra)
     subscription = user.current_subscription
     url = subscription.url if subscription and data["plan_works"] else ""
-    return {**data, "has_link": int(bool(url)), "url": url or "", "show_plans": not url}
+    if data["plan_works"]:
+        view = "link" if url else PaymentState.UNKNOWN.value
+    return {
+        **data,
+        "plan_view": view,
+        "url": url or "",
+        "show_plans": may_buy,
+        "show_guide": bool(url),
+        "solvable": view not in NEEDS_PERSON,
+    }
 
 
 @inject

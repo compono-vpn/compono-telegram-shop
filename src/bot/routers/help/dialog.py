@@ -52,32 +52,24 @@ def _topic_row(topic: HelpTopic) -> Row:
     )
 
 
-def _topic_window(topic: HelpTopic, getter: Any, guide: Any = None, plans: Any = None) -> Window:
-    actions = []
-    if guide is not None:
-        actions.append(
-            Row(
-                Url(
-                    text=I18nFormat("btn-help-guide"),
-                    id="guide",
-                    url=Format("{guide_url}"),
-                    style=Style(style=ButtonStyle.SUCCESS),
-                ),
-                when=guide,
-            )
-        )
-    if plans is not None:
-        actions.append(
-            Row(
-                Start(text=I18nFormat("btn-help-plans"), id="plans", state=Subscription.MAIN),
-                when=plans,
-            )
-        )
+def _topic_window(topic: HelpTopic, getter: Any) -> Window:
     state: State = TOPIC_STATES[topic]
     return Window(
         Banner(BannerName.MENU),
         I18nFormat(f"msg-help-{topic}"),
-        *actions,
+        Row(
+            Url(
+                text=I18nFormat("btn-help-guide"),
+                id="guide",
+                url=Format("{guide_url}"),
+                style=Style(style=ButtonStyle.SUCCESS),
+            ),
+            when=F["show_guide"],
+        ),
+        Row(
+            Start(text=I18nFormat("btn-help-plans"), id="plans", state=Subscription.MAIN),
+            when=F["show_plans"],
+        ),
         Row(
             Button(
                 text=I18nFormat("btn-help-solved"),
@@ -117,10 +109,10 @@ solved = Window(
 
 router = Dialog(
     main,
-    _topic_window(HelpTopic.CONNECT, connect_getter, F["plan_works"], F["show_plans"]),
-    _topic_window(HelpTopic.PAID, paid_getter, F["show_guide"], F["show_plans"]),
-    _topic_window(HelpTopic.PAY, pay_getter, plans=F["show_plans"]),
-    _topic_window(HelpTopic.LINK, link_getter, F["has_link"], F["show_plans"]),
+    _topic_window(HelpTopic.CONNECT, connect_getter),
+    _topic_window(HelpTopic.PAID, paid_getter),
+    _topic_window(HelpTopic.PAY, pay_getter),
+    _topic_window(HelpTopic.LINK, link_getter),
     _topic_window(HelpTopic.WEBSITE, website_getter),
     _topic_window(HelpTopic.DEDICATED_IP, dedicated_ip_getter),
     solved,
