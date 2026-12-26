@@ -418,3 +418,11 @@ class YookassaVatCode(IntEnum):
     VAT_CODE_08 = auto()  # VAT at 7% rate
     VAT_CODE_09 = auto()  # VAT at calculated rate 5/105
     VAT_CODE_10 = auto()  # VAT at calculated rate 7/107
+
+
+class WebLinkClaim(StrEnum):
+    LINKED = "linked"
+    NOT_FOUND = "not_found"
+    ALREADY_CLAIMED = "already_claimed"
+    ACTIVE_SUBSCRIPTION = "active_subscription"
+    FAILED = "failed"

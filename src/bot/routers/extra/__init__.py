@@ -13,6 +13,7 @@ from . import (
     source_survey,
     test,
     tv_pair,
+    web_link,
 )
 
 __all__ = [
@@ -29,5 +30,6 @@ __all__ = [
     "setup_checkin",
     "source_survey",
     "tv_pair",
+    "web_link",
     "test",
 ]

@@ -11,6 +11,7 @@ from uuid import UUID
 import httpx
 from loguru import logger
 
+from src.core.enums import WebLinkClaim
 from src.core.utils.time import to_rfc3339_utc
 
 from .models import (
@@ -359,6 +360,23 @@ class BillingClient:
         await self._direct_request(
             "POST", "/payments/refund", json={"payment_id": str(payment_id), "reason": reason}
         )
+
+    async def claim_web_order(self, telegram_id: int, claim_token: str) -> WebLinkClaim:
+        try:
+            await self._direct_request(
+                "POST",
+                "/web-order/claim",
+                json={"telegram_id": telegram_id, "claim_token": claim_token},
+            )
+        except BillingClientError as e:
+            if e.status_code == 404 and "claim_not_found" in e.message:
+                return WebLinkClaim.NOT_FOUND
+            if e.status_code == 409 and "already_claimed" in e.message:
+                return WebLinkClaim.ALREADY_CLAIMED
+            if e.status_code == 409 and "active_subscription" in e.message:
+                return WebLinkClaim.ACTIVE_SUBSCRIPTION
+            return WebLinkClaim.FAILED
+        return WebLinkClaim.LINKED
 
     async def confirm_ton_payment(self, payment_id: str) -> str:
         data = await self._post("/payments/ton/confirm", json={"payment_id": payment_id})

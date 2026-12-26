@@ -40,6 +40,9 @@ DEDICATED_IP_PREFIX: Final[str] = "dip:"
 TV_PAIR_PREFIX: Final[str] = "tv-"
 TV_PAIR_CONFIRM_PREFIX: Final[str] = "tvp:"
 TV_PAIR_CANCEL: Final[str] = "tvx"
+WEB_LINK_PREFIX: Final[str] = "link-"
+WEB_LINK_CONFIRM_PREFIX: Final[str] = "wlk:"
+WEB_LINK_CANCEL: Final[str] = "wlx"
 
 IMPORTED_TAG: Final[str] = "IMPORTED"
 

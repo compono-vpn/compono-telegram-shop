@@ -188,6 +188,11 @@ DEDICATED_IP_CHOSEN_TOTAL = Counter(
     ["country"],
 )
 
+WEB_LINK_TOTAL = Counter(
+    "bot_web_link_total",
+    "Linking a website purchase in the bot: offered, cancelled, and each claim result",
+    ["result"],
+)
 TV_PAIR_TOTAL = Counter(
     "bot_tv_pair_total",
     "TV pairing steps in the bot: offered (/start tv-), cancelled, and each claim result",
