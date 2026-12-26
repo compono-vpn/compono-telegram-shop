@@ -1,4 +1,5 @@
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, Message
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
@@ -40,4 +41,9 @@ async def on_outage_decision(
         answer = f"ntf-outage-answer-{decision}"
     await callback.answer(i18n.get(answer), show_alert=True)
     if isinstance(callback.message, Message):
-        await callback.message.edit_reply_markup(reply_markup=None)
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except TelegramBadRequest as exception:
+            # A double tap: the first one already removed the buttons.
+            if "message is not modified" not in str(exception).lower():
+                raise

@@ -33,6 +33,7 @@ MINUTE = 60
 def no_waiting(monkeypatch):
     sleep = AsyncMock()
     monkeypatch.setattr(outage_notice.asyncio, "sleep", sleep)
+    monkeypatch.setenv("APP_OUTAGE_NOTICES_ENABLED", "true")
     return sleep
 
 
@@ -66,14 +67,16 @@ class World:
         for _ in range(count):
             await self.tick(down)
 
-    async def tick(self, down: tuple[str, ...] = ()) -> None:
+    async def tick(
+        self, down: tuple[str, ...] = (), listed: tuple[str, ...] = (DE, FI, NL)
+    ) -> None:
         self.now += MINUTE
         notices = OutageNotices(
             self.redis,
             self.billing,
             SimpleNamespace(notify_super_dev=self._owner, notify_user=self._customer),
         )
-        await notices.tick({name: name not in down for name in (DE, FI, NL)}, self.now)
+        await notices.tick({name: name not in down for name in listed}, self.now)
 
     @property
     def offers(self) -> list:
@@ -152,7 +155,7 @@ async def test_a_flapping_server_is_not_announced_as_working():
     assert len(world.offers) == 1
 
 
-async def test_works_again_is_not_sent_once_the_server_is_down_again():
+async def test_works_again_waits_for_the_next_recovery_if_the_server_is_down_again():
     world = World()
     await world.minutes(11, (DE,))
     await world.tap("send")
@@ -162,6 +165,97 @@ async def test_works_again_is_not_sent_once_the_server_is_down_again():
     await world.tick((DE,))
     assert len(world.to_customers) == 3
     assert world.to_owner[-1].i18n_key == "ntf-outage-changed"
+    await world.minutes(6)
+    assert await world.tap("send") is True
+    await world.tick()
+    assert [i for i, _ in world.to_customers] == CUSTOMERS * 2
+
+
+async def test_a_server_gone_from_the_monitor_is_not_announced_as_working():
+    world = World()
+    await world.minutes(11, (DE,))
+    await world.tap("send")
+    await world.tick((DE,))
+    for _ in range(20):
+        await world.tick(listed=(FI, NL))
+    assert len(world.offers) == 1
+
+
+async def test_a_second_outage_is_offered_while_the_first_goes_on():
+    world = World()
+    await world.minutes(11, (DE,))
+    await world.tap("send")
+    await world.tick((DE,))
+    await world.minutes(11, (DE, FI))
+    assert len(world.offers) == 2
+    text = world.text(world.offers[1])
+    assert f"Сервер {FI} временно" in text and f"другой сервер: {NL}" in text
+    await world.minutes(6, (FI,))
+    assert f"Сервер {DE} снова" in world.text(world.offers[2])
+
+
+async def test_after_all_were_down_the_rest_is_offered_once_one_is_back():
+    world = World()
+    await world.minutes(15, (DE, FI, NL))
+    assert not world.offers
+    await world.tick((DE, NL))
+    assert len(world.offers) == 1
+    assert f"другой сервер: {FI}" in world.text(world.offers[0])
+
+
+async def test_minutes_without_a_reading_do_not_count_as_downtime():
+    world = World()
+    await world.tick((DE,))
+    world.now += 20 * MINUTE
+    await world.tick((DE,))
+    assert not world.to_owner
+    await world.minutes(10, (DE,))
+    assert len(world.offers) == 1
+
+
+async def test_a_long_sending_keeps_others_out():
+    world = World()
+    world.errors = {1: [TelegramRetryAfter(method=MagicMock(), message="slow", retry_after=900)]}
+    await world.minutes(11, (DE,))
+    await world.tap("send")
+    seen = []
+    original = world.redis.set
+
+    async def spy(key, value, **kwargs):
+        if key == OutageLockKey().pack():
+            seen.append(kwargs["ex"])
+        return await original(key, value, **kwargs)
+
+    world.redis.set = spy
+    await world.tick((DE,))
+    assert seen[0] == 600 and seen.count(1500) == 1
+    assert len(seen) == 1 + 2 * len(CUSTOMERS) + 1
+
+
+async def test_a_crash_in_the_middle_of_sending_repeats_nobody():
+    world = World()
+    await world.minutes(11, (DE,))
+    await world.tap("send")
+    world.errors = {2: [RuntimeError("the pod is gone")]}
+    with pytest.raises(RuntimeError):
+        await world.tick((DE,))
+    await world.tick((DE,))
+    assert [i for i, _ in world.to_customers] == [1, 3]
+
+
+async def test_switched_off_the_buttons_do_nothing(monkeypatch):
+    world = World()
+    await world.minutes(11, (DE,))
+    monkeypatch.setenv("APP_OUTAGE_NOTICES_ENABLED", "false")
+    assert await world.tap("send") is None
+
+
+def test_the_worker_knows_the_task():
+    from src.infrastructure.taskiq import tasks
+    from src.infrastructure.taskiq.broker import broker
+
+    assert "outage_notice" in tasks.__all__
+    assert any(name.endswith(":check_outage_notices_task") for name in broker.get_all_tasks())
 
 
 async def test_a_text_that_became_untrue_is_not_sent():
@@ -258,12 +352,16 @@ def test_the_monitor_output():
             f'compono_node_up{{address="a",name="{DE}"}} 0.0',
             f'compono_node_up{{address="a",name="{FI}"}} 1.0',
             'compono_node_up{address="b",name="🇩🇪 Germany · Direct"} 0.0',
+            'compono_node_up{address="0.0.0.0",name="App · Белый список"} 0.0',
             "compono_monitor_egress_up 1.0",
+            "compono_subscription_fetch_up 1.0",
         ]
     )
     assert parse_servers(text, "Белый список") == {DE: False, FI: True}
     blind = text.replace("egress_up 1.0", "egress_up 0.0")
     assert parse_servers(blind, "Белый список") is None
+    stale = text.replace("fetch_up 1.0", "fetch_up 0.0")
+    assert parse_servers(stale, "Белый список") is None
     assert parse_servers("", "Белый список") is None
 
 

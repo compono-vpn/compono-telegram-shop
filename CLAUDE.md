@@ -124,7 +124,8 @@ monitor (`APP_OUTAGE_NOTICES_METRICS_URL`). A server that has been down for 10 m
 tap.** 5 minutes after recovery the "works again" text is offered the same way, for those who got the first one only.
 
 The buttons only record a decision in Redis; the next tick sends, after checking that the text is still true (server
-still down, suggested servers still up). Delivered ids are kept in Redis, so a restart continues without repeats.
+still down, suggested servers still up; a server missing from the monitor counts as neither). Ids are noted in Redis
+before each send, so a restart continues without repeats. Several outages can be open, each server in one of them.
 Recipients: billing's `SUBSCRIBED` audience. The bot's namespace must be allowed into `compono-node-monitor` (argocd
 `cluster-baseline`). The owner agreed to the mechanism; the texts `ntf-outage-down` and `ntf-outage-up` need the owner's
 yes before the switch goes on, and again after any change. Tests: `tests/test_outage_notice.py`.
