@@ -40,3 +40,7 @@ async def claim_charge(redis_client: Redis, payment_id: UUID, charge_id: str) ->
         return True
     first = await first_charge(redis_client, payment_id)
     return first is None or first == charge_id
+
+
+def already_refunded(exception: Exception) -> bool:
+    return "ALREADY_REFUNDED" in str(exception).upper()

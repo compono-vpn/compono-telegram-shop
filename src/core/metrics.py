@@ -165,6 +165,12 @@ SOURCE_SURVEY_SENT_TOTAL = Counter(
     "'How did you find us?' prompts sent to users who arrived without a source tag",
 )
 
+STARS_RECONCILE_TOTAL = Counter(
+    "bot_stars_reconcile_total",
+    "Stars payments the reconciler settled or reported, by outcome",
+    ["outcome"],
+)
+
 SOURCE_SURVEY_ANSWERS_TOTAL = Counter(
     "bot_source_survey_answers_total",
     "'How did you find us?' answers, by option",

@@ -18,7 +18,7 @@ from src.core.enums import PaymentGatewayType, PurchaseType
 from src.models.dto import PlanDto
 from src.models.dto.plan import PlanDurationDto
 from src.services.experiment import ExperimentFeature
-from tests.conftest import make_dialog_manager, make_i18n, make_user, unwrap_inject
+from tests.conftest import make_dialog_manager, make_i18n, make_user, recorded_price, unwrap_inject
 
 
 class _ExperimentService:
@@ -162,6 +162,9 @@ class _Billing:
             }
         )
         return SimpleNamespace(ID="pay-1", URL="https://checkout.com/s/1")
+
+    async def get_transaction(self, payment_id: str) -> SimpleNamespace:
+        return recorded_price("10")
 
     async def get_default_currency(self) -> str:
         return self.gateway_currency

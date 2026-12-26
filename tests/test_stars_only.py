@@ -33,6 +33,7 @@ from src.services.bot_payments import (
     is_bot_payment_gateway,
 )
 from tests.conftest import (
+    recorded_price,
     make_dialog_manager,
     make_experiment_service,
     make_i18n,
@@ -109,6 +110,7 @@ def _billing(gateways=PROD_LIKE) -> AsyncMock:
     billing.create_payment.return_value = MagicMock(
         ID="3fa85f64-5717-4562-b3fc-2c963f66afa6", URL=None
     )
+    billing.get_transaction.return_value = recorded_price()
     return billing
 
 

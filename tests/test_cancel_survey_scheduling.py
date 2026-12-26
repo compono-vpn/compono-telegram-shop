@@ -14,7 +14,7 @@ from src.core.enums import PaymentGatewayType, PurchaseType
 from src.core.storage.keys import PendingCancelSurveyChecksKey
 from src.models.dto import PlanDto
 from src.models.dto.plan import PlanDurationDto
-from tests.conftest import make_dialog_manager, make_user
+from tests.conftest import make_dialog_manager, make_user, recorded_price
 
 
 def _plan_with_duration(days: int = 30) -> PlanDto:
@@ -35,6 +35,7 @@ def _make_billing(payment_id: str = "3fa85f64-5717-4562-b3fc-2c963f66afa6") -> A
     billing.calculate_price.return_value = MagicMock(
         original_amount="119", discount_percent=0, final_amount="119"
     )
+    billing.get_transaction.return_value = recorded_price()
     return billing
 
 

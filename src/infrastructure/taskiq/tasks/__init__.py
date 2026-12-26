@@ -7,6 +7,7 @@ from . import (
     redirects,
     referrals,
     setup_followups,
+    stars_reconcile,
     subscriptions,
 )
 
@@ -18,6 +19,7 @@ __all__ = [
     "payment_nudge",
     "redirects",
     "setup_followups",
+    "stars_reconcile",
     "subscriptions",
     "referrals",
 ]

@@ -308,6 +308,7 @@ def i18n_postprocess_text(text: str, collapse_level: int = 2) -> str:
         return re.sub(pattern, max_newlines, txt)
 
     def remove_empty_markers(txt: str) -> str:
+        txt = re.sub(r"(?:\n\s*!empty!)+\s*(?=•)", "\n", txt)
         return re.sub(r"\s*!empty!\s*", "", txt)
 
     text = collapse_html_tags(text)

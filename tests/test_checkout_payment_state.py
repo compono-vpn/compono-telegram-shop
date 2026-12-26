@@ -16,7 +16,7 @@ from src.bot.routers.subscription.handlers import on_duration_select, on_payment
 from src.bot.states import Subscription
 from src.core.enums import PaymentGatewayType, PurchaseType
 from src.models.dto import PlanDto, PlanDurationDto
-from tests.conftest import make_experiment_service, unwrap_inject
+from tests.conftest import make_experiment_service, recorded_price, unwrap_inject
 from tests.test_stars_only import _billing, _dm, _NoIncentive, _plan, invoice  # noqa: F401
 
 pytestmark = pytest.mark.asyncio
@@ -27,6 +27,13 @@ OLD = {
     "final_pricing": '{"original_amount": "399", "final_amount": "399"}',
 }
 NEW_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+
+
+def _old_payment_is(billing, status) -> None:
+    old = SimpleNamespace(Status=status) if status else None
+    billing.get_transaction.side_effect = lambda payment_id: (
+        recorded_price() if str(payment_id) == NEW_ID else old
+    )
 
 
 def _with_previous_payment(dm: MagicMock) -> None:
@@ -81,7 +88,7 @@ class TestReuse:
     @pytest.mark.parametrize("status", ["CANCELED", "COMPLETED", "FAILED", None])
     async def test_a_payment_billing_will_not_complete_is_replaced(self, status):
         billing = _billing()
-        billing.get_transaction.return_value = SimpleNamespace(Status=status) if status else None
+        _old_payment_is(billing, status)
         dm = _dm(_plan())
         self._cached(dm)
 
@@ -117,7 +124,7 @@ class TestReuse:
 
     async def test_method_select_replaces_a_cancelled_payment(self):
         billing = _billing()
-        billing.get_transaction.return_value = SimpleNamespace(Status="CANCELED")
+        _old_payment_is(billing, "CANCELED")
         dm = _dm(_plan())
         self._cached(dm)
         dm.dialog_data["selected_duration"] = 30
@@ -135,7 +142,7 @@ class TestOtherChoiceSameDuration:
 
     async def test_renew_after_change_with_the_same_duration_makes_its_own_payment(self):
         billing = _billing()
-        billing.get_transaction.return_value = SimpleNamespace(Status="PENDING")
+        billing.get_transaction.return_value = recorded_price()
         max_plan = PlanDto(
             id=3, name="💎 Макс", durations=[PlanDurationDto(id=30, days=30, prices=[])]
         )

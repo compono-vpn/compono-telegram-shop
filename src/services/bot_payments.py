@@ -12,7 +12,10 @@ Telegram invoices (pre-checkout, successful_payment) are always Stars: use is_st
 from typing import Any, Iterable, Optional
 
 from src.core.config.base import BaseConfig
-from src.core.enums import Currency, PaymentGatewayType
+from src.core.enums import Currency, PaymentGatewayType, PlanType, PurchaseType
+from src.infrastructure.billing.client import BillingClient
+from src.infrastructure.billing.converters import billing_price_details_to_dto
+from src.models.dto import PriceDetailsDto
 
 STARS_GATEWAYS = frozenset({PaymentGatewayType.TELEGRAM_STARS.value})
 # Ruble gateways the pre-v0.61.5 checkout offered. Crypto (PLATEGA_CRYPTO, PLAIDLY, CRYPTOMUS,
@@ -89,3 +92,26 @@ async def offered_plan(billing: Any, telegram_id: int, plan_id: int) -> Optional
         return None
     offered = await billing.get_available_plans(telegram_id)
     return next((p for p in offered if p.ID == plan_id), None)
+
+
+async def recorded_pricing(billing: BillingClient, payment_id: Any) -> PriceDetailsDto:
+    transaction = await billing.get_transaction(payment_id)
+    if transaction is None or transaction.Pricing is None:
+        raise ValueError(f"Payment '{payment_id}' has no recorded price in billing")
+    return billing_price_details_to_dto(transaction.Pricing)
+
+
+async def new_purchase_superseded(billing: BillingClient, transaction: Any) -> bool:
+    """True when billing would complete this NEW payment and buy nothing.
+
+    Billing skips a NEW purchase when the user's current subscription was created after the
+    payment (its retry guard in PurchaseSubscription): a trial taken or another order bought since.
+    A proxy payment never reaches that guard (billing grants it in HandlePaymentSucceeded), so a
+    newer VPN subscription does not stop it.
+    """
+    if transaction.PurchaseType != PurchaseType.NEW.value or transaction.CreatedAt is None:
+        return False
+    if getattr(transaction.Plan, "type", None) == PlanType.PROXY.value:
+        return False
+    current = await billing.get_current_subscription(transaction.UserTelegramID)
+    return bool(current and current.CreatedAt and current.CreatedAt > transaction.CreatedAt)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, Optional
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -47,6 +48,7 @@ for k, v in _TEST_ENV.items():
 # Now safe to import app modules
 from src.core.enums import PlanType, SubscriptionStatus, UserRole, Locale
 from src.infrastructure.billing.models import (
+    BillingPriceDetails,
     BillingPersonalProxies,
     BillingPlan,
     BillingPlanDuration,
@@ -248,3 +250,8 @@ def _bot_ruble_payments(request, monkeypatch):
     `@pytest.mark.rubles`, which turns ruble gateways on (the production default)."""
     enabled = request.node.get_closest_marker("rubles") is not None
     monkeypatch.setenv("APP_BOT_RUBLE_PAYMENTS", "true" if enabled else "false")
+
+
+def recorded_price(amount: str = "119", status: str = "PENDING") -> SimpleNamespace:
+    pricing = BillingPriceDetails(original_amount=amount, final_amount=amount)
+    return SimpleNamespace(Status=status, Pricing=pricing)

@@ -42,7 +42,7 @@ from src.core.constants import USER_KEY  # noqa: E402
 from src.core.enums import PaymentGatewayType, PurchaseType  # noqa: E402
 from src.models.dto import PlanDto  # noqa: E402
 from src.models.dto.plan import PlanDurationDto  # noqa: E402
-from tests.conftest import make_dialog_manager, make_user  # noqa: E402
+from tests.conftest import make_dialog_manager, make_user, recorded_price  # noqa: E402
 
 
 def _stars_billing(url: str | None) -> AsyncMock:
@@ -52,8 +52,9 @@ def _stars_billing(url: str | None) -> AsyncMock:
         ID="3fa85f64-5717-4562-b3fc-2c963f66afa6", URL=url
     )
     billing.calculate_price.return_value = MagicMock(
-        original_amount="119", discount_percent=0, final_amount="119"
+        original_amount="83", discount_percent=0, final_amount="83"
     )
+    billing.get_transaction.return_value = recorded_price("119")
     return billing
 
 

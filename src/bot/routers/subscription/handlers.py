@@ -49,6 +49,7 @@ from src.services.bot_payments import (
     gateway_value,
     is_bot_payment_gateway,
     offered_plan,
+    recorded_pricing,
 )
 from src.services.channel_incentive import ChannelIncentiveService
 from src.services.dedicated_ip import get_choice, send_country_prompt
@@ -262,18 +263,7 @@ async def _create_payment_and_get_data(
             telegram_id=user.telegram_id,
             gateway_type=gt_str,
         )
-        if billing_gateway:
-            price_details = await billing.calculate_price(
-                telegram_id=user.telegram_id,
-                plan_id=plan.id,
-                duration_days=duration.days,
-                currency=billing_gateway.Currency,
-                experiment=experiment_context.billing_experiment if experiment_context else None,
-                channel_discount=channel_discount,
-            )
-            pricing = billing_price_details_to_dto(price_details)
-        else:
-            pricing = PriceDetailsDto()
+        pricing = await recorded_pricing(billing, result.ID)
 
         payment_url = result.URL
         if (
@@ -490,9 +480,7 @@ async def on_subscription_start(
         await dialog_manager.switch_to(state=Subscription.DURATION)
         return
 
-    await on_duration_select(
-        None,
-        None,
+    await _select_duration(
         dialog_manager,
         snapshot.duration,
         billing=billing,
@@ -733,9 +721,7 @@ async def on_plan_select(
     if len(plan.durations) == 1:
         logger.info(f"{log(user)} Auto-selected single duration '{plan.durations[0].days}'")
         dialog_manager.dialog_data["only_single_duration"] = True
-        await on_duration_select(
-            callback,
-            widget,
+        await _select_duration(
             dialog_manager,
             plan.durations[0].days,
             billing=billing,
@@ -760,6 +746,27 @@ async def on_duration_select(
     channel_incentive_service: FromDishka[ChannelIncentiveService],
     notification_service: FromDishka[NotificationService],
     redis_client: FromDishka[Redis],
+) -> None:
+    await _select_duration(
+        dialog_manager,
+        selected_duration,
+        billing=billing,
+        experiment_service=experiment_service,
+        channel_incentive_service=channel_incentive_service,
+        notification_service=notification_service,
+        redis_client=redis_client,
+    )
+
+
+async def _select_duration(
+    dialog_manager: DialogManager,
+    selected_duration: int,
+    *,
+    billing: BillingClient,
+    experiment_service: ExperimentService,
+    channel_incentive_service: ChannelIncentiveService,
+    notification_service: NotificationService,
+    redis_client: Redis,
 ) -> None:
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
     logger.info(f"{log(user)} Selected subscription duration '{selected_duration}' days")

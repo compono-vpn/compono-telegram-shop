@@ -1465,3 +1465,16 @@ class TestClientLifecycle:
         # Clean up if real client was created
         if isinstance(http_client, httpx.AsyncClient):
             await http_client.aclose()
+
+
+async def test_refund_goes_to_billing_itself(monkeypatch):
+    client = BillingClient("http://api", "secret", direct_base_url="http://billing")
+    direct = AsyncMock(return_value={})
+    monkeypatch.setattr(client, "_direct_request", direct)
+    payment_id = uuid4()
+
+    await client.refund_payment(payment_id, reason="stars")
+
+    direct.assert_awaited_once_with(
+        "POST", "/payments/refund", json={"payment_id": str(payment_id), "reason": "stars"}
+    )

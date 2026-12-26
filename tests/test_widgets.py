@@ -23,7 +23,7 @@ from src.services.widgets import (
     purchase_type,
     status_state,
 )
-from tests.conftest import make_subscription, make_user
+from tests.conftest import make_subscription, make_user, recorded_price
 
 FORBIDDEN = ("<input", "fetch(", "XMLHttpRequest", "@font-face", "vh;", "<iframe", "https://cdn")
 
@@ -182,17 +182,13 @@ async def test_ruble_pay_is_refused_without_a_payment():
 async def test_star_payment_answers_a_telegram_invoice_link(monkeypatch):
     monkeypatch.setattr(widgets, "schedule_cancel_survey_check", AsyncMock())
     monkeypatch.setattr(
-        widgets,
-        "billing_price_details_to_dto",
-        lambda _: SimpleNamespace(final_amount=Decimal(239)),
-    )
-    monkeypatch.setattr(
         widgets, "create_stars_invoice_link", AsyncMock(return_value="https://t.me/$inv")
     )
     svc, bot, billing = service(subscription=make_subscription(plan_id=2))
     billing.create_payment.return_value = SimpleNamespace(
         ID="1b4e28ba-2fa1-11d2-883f-0016d3cca427", URL=""
     )
+    billing.get_transaction.return_value = recorded_price("239")
     await svc.handle_query(query("star:2:30"))
     assert billing.create_payment.await_args.kwargs["purchase_type"] == "RENEW"
     assert answer_of(bot) == {"t": "https://t.me/$inv", "a": "239 ⭐"}

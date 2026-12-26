@@ -20,12 +20,12 @@ from src.core.config import AppConfig
 from src.core.enums import PlanAvailability, PlanType, PurchaseType
 from src.core.utils.time import datetime_now
 from src.infrastructure.billing.client import BillingClient
-from src.infrastructure.billing.converters import billing_plan_to_dto, billing_price_details_to_dto
+from src.infrastructure.billing.converters import billing_plan_to_dto
 from src.infrastructure.taskiq.tasks.cancel_survey import schedule_cancel_survey_check
 from src.models.dto.plan import PlanDto
 from src.models.dto.subscription import BaseSubscriptionDto
 from src.models.dto.user import BaseUserDto, UserDto
-from src.services.bot_payments import bot_gateways, is_stars_gateway
+from src.services.bot_payments import bot_gateways, is_stars_gateway, recorded_pricing
 from src.services.remnawave import RemnawaveService
 from src.services.stars_invoice import create_stars_invoice_link
 from src.services.subscription import SubscriptionService
@@ -425,14 +425,7 @@ class WidgetService:
             purchase_type=kind.value,
             is_test=user.is_dev,
         )
-        pricing = billing_price_details_to_dto(
-            await self.billing.calculate_price(
-                telegram_id=user.telegram_id,
-                plan_id=plan_id,
-                duration_days=days,
-                currency=gateway.Currency,
-            )
-        )
+        pricing = await recorded_pricing(self.billing, result.ID)
         if method != "ton":
             await schedule_cancel_survey_check(
                 redis_client=self.redis_client,

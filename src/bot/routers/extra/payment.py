@@ -8,12 +8,12 @@ from dishka import FromDishka
 from loguru import logger
 from redis.asyncio import Redis
 
-from src.core.enums import PlanType, PurchaseType, TransactionStatus
+from src.core.enums import TransactionStatus
 from src.core.utils.formatters import format_user_log as log
 from src.infrastructure.billing import BillingClient
 from src.models.dto import UserDto
-from src.services.bot_payments import is_stars_gateway
-from src.services.stars_charges import claim_charge, first_charge
+from src.services.bot_payments import is_stars_gateway, new_purchase_superseded
+from src.services.stars_charges import already_refunded, claim_charge, first_charge
 
 router = Router(name=__name__)
 
@@ -100,28 +100,12 @@ async def _pre_checkout_error(
             f"billing is still completing it"
         )
         return ALREADY_PAID_ERROR
-    elif await _new_purchase_superseded(billing, transaction):
+    elif await new_purchase_superseded(billing, transaction):
         reason = "a subscription was created after this NEW payment"
     if reason:
         logger.warning(f"{log(user)} Pre-checkout query for '{payment_id}' rejected: {reason}")
         return STALE_INVOICE_ERROR
     return None
-
-
-async def _new_purchase_superseded(billing: BillingClient, transaction: Any) -> bool:
-    """True when billing would complete this NEW payment and buy nothing.
-
-    Billing skips a NEW purchase when the user's current subscription was created after the
-    payment (its retry guard in PurchaseSubscription): a trial taken or another order bought since.
-    A proxy payment never reaches that guard (billing grants it in HandlePaymentSucceeded), so a
-    newer VPN subscription does not stop it.
-    """
-    if transaction.PurchaseType != PurchaseType.NEW.value or transaction.CreatedAt is None:
-        return False
-    if getattr(transaction.Plan, "type", None) == PlanType.PROXY.value:
-        return False
-    current = await billing.get_current_subscription(transaction.UserTelegramID)
-    return bool(current and current.CreatedAt and current.CreatedAt > transaction.CreatedAt)
 
 
 @router.message(F.successful_payment)
@@ -208,6 +192,8 @@ async def _refund(bot: Bot, user: UserDto, payment_id: UUID, charge_id: str) -> 
             user_id=user.telegram_id, telegram_payment_charge_id=charge_id
         )
     except Exception as exception:
+        if already_refunded(exception):
+            return
         # Ids first: the #EventError text is cut at 512 characters.
         raise RuntimeError(
             f"Stars payment '{payment_id}' (charge '{charge_id}') of user '{user.telegram_id}': "

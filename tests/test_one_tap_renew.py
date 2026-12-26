@@ -17,6 +17,7 @@ from tests.conftest import (
     make_experiment_service,
     make_subscription,
     make_user,
+    recorded_price,
     unwrap_inject,
 )
 
@@ -91,11 +92,11 @@ class TestOnSubscriptionStart:
         )
         raw_fn = unwrap_inject(on_subscription_start)
 
-        with patch.object(handlers, "on_duration_select", new=AsyncMock()) as select:
+        with patch.object(handlers, "_select_duration", new=AsyncMock()) as select:
             await raw_fn({ONE_TAP_RENEW_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
 
         select.assert_awaited_once()
-        assert select.await_args.args[3] == 30
+        assert select.await_args.args[1] == 30
         assert dm.dialog_data["purchase_type"] == PurchaseType.RENEW
         assert dm.dialog_data["only_single_plan"] is True
         assert handlers.DialogDataAdapter(dm).load(PlanDto).id == 2
@@ -105,7 +106,7 @@ class TestOnSubscriptionStart:
         dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(2, [90, 365])])
         raw_fn = unwrap_inject(on_subscription_start)
 
-        with patch.object(handlers, "on_duration_select", new=AsyncMock()) as select:
+        with patch.object(handlers, "_select_duration", new=AsyncMock()) as select:
             await raw_fn({ONE_TAP_RENEW_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
 
         select.assert_not_awaited()
@@ -140,3 +141,24 @@ class TestOnSubscriptionStart:
 
         billing.get_available_plans.assert_not_awaited()
         dm.switch_to.assert_not_awaited()
+
+    async def test_renew_reaches_the_duration_step_through_the_real_container(self):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(2)])
+        billing.list_active_gateways.return_value = []
+        billing.calculate_price.return_value = recorded_price().Pricing
+        deps = {
+            "BillingClient": billing,
+            "ExperimentService": exp,
+            "ChannelIncentiveService": channel,
+            "NotificationService": ntf,
+            "Redis": redis_client,
+        }
+        container = MagicMock()
+        container.get = AsyncMock(side_effect=lambda t, **kwargs: deps[t.__name__])
+        dm.middleware_data["dishka_container"] = container
+
+        with patch.object(handlers, "display_currency", new=AsyncMock(return_value="RUB")):
+            await on_subscription_start({ONE_TAP_RENEW_KEY: True}, dm)
+
+        payload = ntf.notify_user.call_args.kwargs["payload"]
+        assert payload.i18n_key == "ntf-subscription-gateways-not-available"

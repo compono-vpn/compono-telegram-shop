@@ -14,14 +14,12 @@ from src.infrastructure.payment_gateways import (
     HeleketGateway,
     PaymentGatewayFactory,
     PlategaGateway,
-    TelegramStarsGateway,
     YookassaGateway,
     YoomoneyGateway,
 )
 from src.models.dto import PaymentGatewayDto
 
 GATEWAY_MAP: dict[PaymentGatewayType, Type[BasePaymentGateway]] = {
-    PaymentGatewayType.TELEGRAM_STARS: TelegramStarsGateway,
     PaymentGatewayType.YOOKASSA: YookassaGateway,
     PaymentGatewayType.YOOMONEY: YoomoneyGateway,
     PaymentGatewayType.CRYPTOMUS: CryptomusGateway,

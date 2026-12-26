@@ -61,6 +61,11 @@ from billing (a PUT on every update) before any handler runs; for a `successful_
 and if billing stays down the #EventError names the payment and the charge id. Every refund goes through `_refund`:
 if Telegram refuses it, the #EventError names the payment, the charge and the user (refund it by hand). If billing is
 still completing the payment after the wait, the user is told the payment arrived and not to pay again.
+`src/services/stars_reconciler.py` (taskiq, every 10 minutes) compares `getStarTransactions` with billing for charges
+between 5 minutes and 6 days old: PENDING is completed with handle-free, CANCELED and second charges are refunded and
+the user told, a refund made in Telegram is sent to billing's `/payments/refund` (which cuts the access), anything else
+is one #EventError a day per charge. Charges older than its first run (Redis `stars_reconcile_since`) are never touched. A refund Telegram refuses is tried again on the next run. DEV users are skipped.
+Every invoice amount is read from the billing transaction (`recorded_pricing`), never from `/pricing/calculate`.
 The confirm screen offers only the payment made for the current choice: a payment creation first forgets the shown
 payment (a failure used to leave the previous choice's invoice behind a new choice's text), and a payment cached for the
 same plan, purchase type, duration and method is reused only while billing says PENDING (a cancelled one used to be
