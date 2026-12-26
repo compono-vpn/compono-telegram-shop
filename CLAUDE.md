@@ -12,7 +12,7 @@ c9cea00, 2026-08-27). It is still in git history and on the GitHub mirror, so on
 
 `APP_BOT_RUBLE_PAYMENTS` (default `true`, read on every call by `src/services/bot_payments.py`
 `ruble_payments_enabled()`) puts the ruble gateways the pre-v0.61.5 bot offered (PLATEGA = «💳 СБП», YOOKASSA, YOOMONEY,
-ROBOKASSA, when active BOT/ALL rows) next to Telegram Stars; crypto and TON stay hidden. Prices on the plan list,
+ROBOKASSA, when active BOT/ALL rows) next to Telegram Stars; crypto stays hidden unless switched on (below), TON always. Prices on the plan list,
 durations, first screen and proxy offer are in billing's default currency (₽); the method screen shows СБП and Stars
 each with its own price; the «Оплата в рублях недоступна» note and the @compono_support button are hidden; the 5-minute
 nudge gets «🔄 Другой способ» back; the proxy is sold through Platega when it has a ruble price. Pre-checkout and
@@ -27,6 +27,16 @@ plan, then per plan `⚡ <b>Старт</b> — 83 ₽/мес` / `100 ГБ · 2 �
 red, Ультра blue by tag; Bot API has only three styles); only the «⬅️ Назад» + «↩️ Главное меню» row, side by side,
 keeps the default style. Durations `3 месяца — 319 ₽ (−11%)`: the saving is from list prices against 1 month × months,
 buttons in the plan's colour. Tests: `tests/test_plans_prices.py`.
+
+## Crypto (COM-232): `APP_BOT_CRYPTO_PAYMENTS`, off by default
+
+`APP_BOT_CRYPTO_PAYMENTS=true` (needs the ruble mode too) offers billing's active BOT/ALL `PLAIDLY` row last in the
+method list, priced in USD. `APP_BOT_CRYPTO_ASSETS` lists the coins by id from `src/core/crypto_assets.py` (default
+`usdc-sol`; anything but USDC and USDT is dropped). One coin goes straight to the confirm screen, several open the coin
+choice. The bot never decides that a crypto payment is paid: billing does, and sends the usual success redirect. Its
+`crypto_payment` messages (underpaid, expired, expired_underpaid, needs_review) become the `ntf-crypto-*` texts, whose
+wording the owner approves. A crypto payment gets no nudge, no 30% offer and no cancel survey, because a transfer can be
+on its way while billing still shows PENDING. Its page is reused for 45 minutes only. Tests: `tests/test_crypto_checkout.py`.
 
 ## Stars only (Telegram bot terms 6.2, 2026-11-17; with `APP_BOT_RUBLE_PAYMENTS=false`)
 

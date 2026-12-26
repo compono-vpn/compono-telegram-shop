@@ -1,4 +1,5 @@
 import traceback
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Optional, TypedDict, cast
 from uuid import UUID
@@ -22,7 +23,7 @@ from src.bot.proxy_view import (
 )
 from src.bot.states import Subscription
 from src.core.constants import PURCHASE_PREFIX, USER_KEY
-from src.core.crypto_assets import get_crypto_asset
+from src.core.crypto_assets import CryptoAsset
 from src.core.enums import (
     PaymentGatewayType,
     PurchaseType,
@@ -48,6 +49,8 @@ from src.services.bot_payments import (
     display_currency,
     gateway_value,
     is_bot_payment_gateway,
+    is_crypto_gateway,
+    offered_crypto_assets,
     offered_plan,
     recorded_pricing,
 )
@@ -55,7 +58,11 @@ from src.services.channel_incentive import ChannelIncentiveService
 from src.services.dedicated_ip import get_choice, send_country_prompt
 from src.services.experiment import ExperimentService
 from src.services.notification import NotificationService
-from src.services.payment_nudge import format_price_text, schedule_payment_nudge
+from src.services.payment_nudge import (
+    format_price_text,
+    remember_latest_payment,
+    schedule_payment_nudge,
+)
 from src.services.remnawave import RemnawaveService
 from src.services.stars_invoice import create_stars_invoice_link
 from src.services.subscription import SubscriptionService
@@ -68,6 +75,9 @@ CURRENT_DURATION_KEY = "selected_duration"
 CURRENT_METHOD_KEY = "selected_payment_method"
 CRYPTO_ASSET_KEY = "selected_crypto_asset"
 ONE_TAP_RENEW_KEY = "one_tap_renew"
+# A crypto payment page closes after an hour, but billing keeps the payment open longer for money
+# that is already on its way.
+CRYPTO_PAGE_REUSE = timedelta(minutes=45)
 
 
 class CachedPaymentData(TypedDict):
@@ -109,6 +119,15 @@ def _drop_current_payment(dialog_manager: DialogManager) -> None:
         dialog_manager.dialog_data.pop(key, None)
 
 
+def _crypto_page_closing(transaction: Any) -> bool:
+    if not is_crypto_gateway(transaction.GatewayType) or transaction.CreatedAt is None:
+        return False
+    created = transaction.CreatedAt
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - created > CRYPTO_PAGE_REUSE
+
+
 async def _reusable_payment(
     dialog_manager: DialogManager, billing: BillingClient, cache_key: str
 ) -> Optional[CachedPaymentData]:
@@ -129,7 +148,11 @@ async def _reusable_payment(
             f"Could not check cached payment '{cached['payment_id']}', reusing it"
         )
         return cached
-    if transaction is not None and transaction.Status == TransactionStatus.PENDING.value:
+    if (
+        transaction is not None
+        and transaction.Status == TransactionStatus.PENDING.value
+        and not _crypto_page_closing(transaction)
+    ):
         return cached
     logger.info(f"Cached payment '{cached['payment_id']}' can no longer be paid, making a new one")
     cache.pop(cache_key, None)
@@ -257,12 +280,14 @@ async def _create_payment_and_get_data(
             gateway_type=gt_str,
             purchase_type=purchase_type,
         )
-        await schedule_cancel_survey_check(
-            redis_client=redis_client,
-            payment_id=result.ID,
-            telegram_id=user.telegram_id,
-            gateway_type=gt_str,
-        )
+        is_crypto = is_crypto_gateway(gt_str)
+        if not is_crypto:
+            await schedule_cancel_survey_check(
+                redis_client=redis_client,
+                payment_id=result.ID,
+                telegram_id=user.telegram_id,
+                gateway_type=gt_str,
+            )
         pricing = await recorded_pricing(billing, result.ID)
 
         payment_url = result.URL
@@ -280,7 +305,11 @@ async def _create_payment_and_get_data(
             )
             logger.info(f"{log(user)} Created Stars invoice link for payment '{result.ID}'")
 
-        if not pricing.is_free:
+        if is_crypto:
+            # A transfer can be on its way while billing still waits for it, so nothing may ask
+            # for the money again. Billing itself reports an unpaid or underpaid crypto payment.
+            await remember_latest_payment(redis_client, user.telegram_id, result.ID)
+        elif not pricing.is_free:
             await _queue_payment_nudge(
                 redis_client=redis_client,
                 payment_id=result.ID,
@@ -647,7 +676,7 @@ async def on_subscription_plans(  # noqa: C901
             dialog_manager.dialog_data["selected_duration"] = plans[0].durations[0].days
             dialog_manager.dialog_data["only_single_duration"] = True
 
-            if len(gateways) == 1:
+            if len(gateways) == 1 and not is_crypto_gateway(gateways[0].type):
                 logger.info(f"{log(user)} Auto-selected payment method '{gateways[0].type}'")
                 dialog_manager.dialog_data["selected_payment_method"] = gateways[0].type
                 dialog_manager.dialog_data["only_single_payment_method"] = True
@@ -820,7 +849,8 @@ async def _select_duration(
         )
         return
 
-    if len(gateways) == 1 or pricing.is_free:
+    only_gateway = len(gateways) == 1 and not is_crypto_gateway(gateways[0].type)
+    if only_gateway or pricing.is_free:
         selected_payment_method = gateways[0].type
         dialog_manager.dialog_data[CURRENT_METHOD_KEY] = selected_payment_method
 
@@ -879,6 +909,22 @@ async def on_payment_method_select(
         )
         return
 
+    if is_crypto_gateway(selected_payment_method):
+        assets = offered_crypto_assets()
+        if len(assets) > 1:
+            await dialog_manager.switch_to(state=Subscription.CRYPTO_ASSET)
+            return
+        await _pay_with_crypto(
+            dialog_manager,
+            assets[0],
+            billing=billing,
+            experiment_service=experiment_service,
+            channel_incentive_service=channel_incentive_service,
+            notification_service=notification_service,
+            redis_client=redis_client,
+        )
+        return
+
     selected_duration = dialog_manager.dialog_data[CURRENT_DURATION_KEY]
     dialog_manager.dialog_data[CURRENT_METHOD_KEY] = selected_payment_method
 
@@ -933,11 +979,32 @@ async def on_crypto_asset_select(
     redis_client: FromDishka[Redis],
 ) -> None:
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
-    if not is_bot_payment_gateway(PaymentGatewayType.PLAIDLY):
-        # Crypto (Plaidly) is not sold in the bot: Stars only, bot terms 6.2.
-        logger.warning(f"{log(user)} Ignored crypto asset '{selected_asset_id}': Stars only")
+    asset = next((a for a in offered_crypto_assets() if a.id == selected_asset_id), None)
+    if asset is None:
+        logger.warning(f"{log(user)} Ignored crypto asset '{selected_asset_id}': not offered")
         return
-    asset = get_crypto_asset(selected_asset_id)
+    await _pay_with_crypto(
+        dialog_manager,
+        asset,
+        billing=billing,
+        experiment_service=experiment_service,
+        channel_incentive_service=channel_incentive_service,
+        notification_service=notification_service,
+        redis_client=redis_client,
+    )
+
+
+async def _pay_with_crypto(
+    dialog_manager: DialogManager,
+    asset: CryptoAsset,
+    *,
+    billing: BillingClient,
+    experiment_service: ExperimentService,
+    channel_incentive_service: ChannelIncentiveService,
+    notification_service: NotificationService,
+    redis_client: Redis,
+) -> None:
+    user: UserDto = dialog_manager.middleware_data[USER_KEY]
     logger.info(f"{log(user)} Selected crypto asset '{asset.id}' ({asset.chain}/{asset.token})")
 
     selected_duration = dialog_manager.dialog_data[CURRENT_DURATION_KEY]
@@ -950,9 +1017,10 @@ async def on_crypto_asset_select(
         f":{asset.id}"
     )
 
-    if cache_key in cache:
+    cached = await _reusable_payment(dialog_manager, billing, cache_key)
+    if cached:
         logger.info(f"{log(user)} Re-selected same crypto asset and duration")
-        _save_payment_data(dialog_manager, cache[cache_key])
+        _save_payment_data(dialog_manager, cached)
         await dialog_manager.switch_to(state=Subscription.CONFIRM)
         return
 

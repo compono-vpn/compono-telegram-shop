@@ -1095,6 +1095,8 @@ msg-subscription-confirm =
     { $crypto_asset ->
     [0] { empty }
     *[HAS] • <b>Оплата в</b>: { $crypto_asset }
+
+    <i>Отправьте ровно ту сумму, что указана на странице оплаты, и в той же сети. Страница действует 1 час.</i>
     }
 
     { $purchase_type ->

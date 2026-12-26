@@ -285,13 +285,13 @@ confirm = Window(
             text=I18nFormat("btn-subscription-back-crypto-asset"),
             id=f"{PURCHASE_PREFIX}back_crypto_asset",
             state=Subscription.CRYPTO_ASSET,
-            when=F["is_plaidly"] & ~F["is_free"],
+            when=F["can_change_crypto_asset"] & ~F["is_free"],
         ),
         SwitchTo(
             text=I18nFormat("btn-subscription-back-payment-method"),
             id=f"{PURCHASE_PREFIX}back_payment_method",
             state=Subscription.PAYMENT_METHOD,
-            when=~F["only_single_gateway"] & ~F["is_free"] & ~F["is_plaidly"],
+            when=~F["only_single_gateway"] & ~F["is_free"] & ~F["can_change_crypto_asset"],
         ),
         SwitchTo(
             text=I18nFormat("btn-subscription-back-duration"),

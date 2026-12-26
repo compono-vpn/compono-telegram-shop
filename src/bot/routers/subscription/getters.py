@@ -24,7 +24,7 @@ from src.bot.proxy_view import (
     primary_phone_url,
 )
 from src.core.config import AppConfig
-from src.core.crypto_assets import CRYPTO_ASSETS, CRYPTO_ASSETS_BY_ID
+from src.core.crypto_assets import CRYPTO_ASSETS_BY_ID
 from src.core.enums import PaymentGatewayType, PromocodeRewardType, PurchaseType
 from src.core.utils.adapter import DialogDataAdapter
 from src.core.utils.formatters import (
@@ -42,7 +42,13 @@ from src.infrastructure.billing import (
 from src.infrastructure.billing.converters import billing_subscription_to_dto
 from src.infrastructure.billing.models import BillingSubscription
 from src.models.dto import PlanDto, PriceDetailsDto, UserDto
-from src.services.bot_payments import bot_gateways, display_currency, ruble_payments_enabled
+from src.services.bot_payments import (
+    bot_gateways,
+    display_currency,
+    is_crypto_gateway,
+    offered_crypto_assets,
+    ruble_payments_enabled,
+)
 from src.services.channel_incentive import ChannelIncentiveService
 from src.services.dedicated_ip import is_ultra_user
 from src.services.experiment import ExperimentService
@@ -296,14 +302,21 @@ async def payment_method_getter(
     channel_discount = await channel_incentive_service.discount_context(user)
 
     for gateway in gateways:
-        price_details = await billing.calculate_price(
-            telegram_id=user.telegram_id,
-            plan_id=plan.id,
-            duration_days=duration.days,
-            currency=gateway.currency.value,
-            experiment=experiment_context.billing_experiment if experiment_context else None,
-            channel_discount=channel_discount,
-        )
+        try:
+            price_details = await billing.calculate_price(
+                telegram_id=user.telegram_id,
+                plan_id=plan.id,
+                duration_days=duration.days,
+                currency=gateway.currency.value,
+                experiment=experiment_context.billing_experiment if experiment_context else None,
+                channel_discount=channel_discount,
+            )
+        except Exception:
+            # A plan without a dollar price must not take the other methods off the screen.
+            if not is_crypto_gateway(gateway.type):
+                raise
+            logger.opt(exception=True).warning(f"No crypto price for plan '{plan.id}'")
+            continue
         pricing = billing_price_details_to_dto(price_details)
         payment_methods.append(
             {
@@ -336,7 +349,9 @@ async def crypto_asset_getter(
     **kwargs: Any,
 ) -> dict[str, Any]:
     return {
-        "crypto_assets": [{"id": asset.id, "label": asset.label} for asset in CRYPTO_ASSETS],
+        "crypto_assets": [
+            {"id": asset.id, "label": asset.label} for asset in offered_crypto_assets()
+        ],
     }
 
 
@@ -406,6 +421,7 @@ async def confirm_getter(
         "show_ruble_note": int(not is_free and not ruble_payments_enabled()),
         "stars_only": int(not ruble_payments_enabled()),
         "is_plaidly": is_plaidly,
+        "can_change_crypto_asset": is_plaidly and len(offered_crypto_assets()) > 1,
         "is_webapp": is_webapp,
         "crypto_asset": crypto_asset.label if crypto_asset else False,
     }

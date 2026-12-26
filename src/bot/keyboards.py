@@ -29,6 +29,7 @@ from src.core.enums import (
     SourceSurveyAnswer,
 )
 from src.core.utils.formatters import format_username_to_url
+from src.services.bot_payments import RUBLE_SUPPORT_URL
 
 CALLBACK_CHANNEL_CONFIRM: Final[str] = "channel_confirm"
 CALLBACK_RULES_ACCEPT: Final[str] = "rules_accept"
@@ -239,6 +240,21 @@ def get_payment_nudge_keyboard(
                 callback_data=f"{PAYMENT_NUDGE_PREFIX}{payment_id}",
             ),
         )
+    return builder.as_markup()
+
+
+def get_crypto_payment_keyboard(outcome: str, payment_url: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    if outcome == "underpaid" and payment_url:
+        builder.row(InlineKeyboardButton(text="btn-crypto-pay-rest", url=payment_url))
+    if outcome == "expired":
+        builder.row(
+            InlineKeyboardButton(
+                text="btn-goto-subscription",
+                callback_data=f"{GOTO_PREFIX}{Subscription.MAIN.state}",
+            )
+        )
+    builder.row(InlineKeyboardButton(text="btn-ruble-support", url=RUBLE_SUPPORT_URL))
     return builder.as_markup()
 
 

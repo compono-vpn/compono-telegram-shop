@@ -5,7 +5,7 @@ from dishka import AsyncContainer
 from fluentogram.exceptions import FormatError
 from loguru import logger
 
-from src.bot.keyboards import get_user_keyboard
+from src.bot.keyboards import get_crypto_payment_keyboard, get_user_keyboard
 from src.bot.states import Subscription
 from src.core.config import AppConfig
 from src.core.enums import PurchaseType, SystemNotificationType
@@ -22,6 +22,8 @@ from src.services.dedicated_ip import offer_country_choice
 from src.services.notification import NotificationService
 from src.services.source_survey import offer_source_survey
 from src.services.user import UserService
+
+CRYPTO_OUTCOMES = frozenset({"underpaid", "expired", "expired_underpaid", "needs_review"})
 
 
 def _format_plan_i18n_kwargs(i18n_kwargs: dict) -> None:
@@ -80,6 +82,8 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
                 await self._handle_system_notify(telegram_id, payload)
             elif msg_type == "redirect":
                 await self._handle_redirect(telegram_id, payload)
+            elif msg_type == "crypto_payment":
+                await self._handle_crypto_payment(telegram_id, payload)
             else:
                 logger.warning(f"Unknown notification type '{msg_type}', skipping")
         except FormatError as exc:
@@ -153,6 +157,40 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
         logger.info(f"Redirected user {telegram_id} to subscription success")
         await self._offer_dedicated_ip(telegram_id)
         await self._offer_source_survey(telegram_id)
+
+    async def _handle_crypto_payment(self, telegram_id: int, payload: dict) -> None:
+        """Tells the payer about an unfinished Plaidly payment; amounts are decimal strings."""
+        outcome = payload.get("outcome", "")
+        payment_id = payload.get("payment_id", "")
+        if outcome not in CRYPTO_OUTCOMES:
+            logger.warning(f"Unknown crypto payment outcome '{outcome}', skipping")
+            return
+
+        i18n_kwargs = {
+            key: str(payload.get(key) or "") for key in ("received", "expected", "missing", "token")
+        }
+        i18n_kwargs["network"] = str(payload.get("chain") or "").capitalize()
+
+        async with self._container() as request_container:
+            user_service = await request_container.get(UserService)
+            user = await user_service.get(telegram_id)
+            if not user:
+                logger.warning(f"No user {telegram_id} for crypto payment '{payment_id}'")
+                return
+            notification_service = await request_container.get(NotificationService)
+            await notification_service.notify_user(
+                user=user,
+                payload=MessagePayload(
+                    i18n_key=f"ntf-crypto-{outcome.replace('_', '-')}",
+                    i18n_kwargs=i18n_kwargs,
+                    reply_markup=get_crypto_payment_keyboard(
+                        outcome, str(payload.get("payment_url") or "")
+                    ),
+                    auto_delete_after=None,
+                    add_close_button=False,
+                ),
+            )
+        logger.info(f"Told {telegram_id} that crypto payment '{payment_id}' is '{outcome}'")
 
     async def _offer_dedicated_ip(self, telegram_id: int) -> None:
         try:

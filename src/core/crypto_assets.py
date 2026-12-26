@@ -19,6 +19,7 @@ CRYPTO_ASSETS: Final[tuple[CryptoAsset, ...]] = (
     CryptoAsset(id="eth", label="Ξ ETH", chain="ethereum", token="ETH"),
     CryptoAsset(id="sol", label="◎ SOL", chain="solana", token="SOL"),
     CryptoAsset(id="usdc-sol", label="$ USDC · Solana", chain="solana", token="USDC"),
+    CryptoAsset(id="usdt-sol", label="₮ USDT · Solana", chain="solana", token="USDT"),
     CryptoAsset(id="usdt-bsc", label="₮ USDT · BSC", chain="bsc", token="USDT"),
     CryptoAsset(id="bnb", label="🟡 BNB", chain="bsc", token="BNB"),
     CryptoAsset(id="pol", label="🟣 POL · Polygon", chain="polygon", token="POL"),
@@ -27,6 +28,9 @@ CRYPTO_ASSETS: Final[tuple[CryptoAsset, ...]] = (
     CryptoAsset(id="usdc-op", label="$ USDC · Optimism", chain="optimism", token="USDC"),
     CryptoAsset(id="avax", label="🔺 AVAX", chain="avalanche", token="AVAX"),
 )
+
+# Billing prices a crypto payment in dollars and accepts dollar stablecoins only.
+STABLECOINS: Final[frozenset[str]] = frozenset({"USDC", "USDT"})
 
 CRYPTO_ASSETS_BY_ID: Final[dict[str, CryptoAsset]] = {asset.id: asset for asset in CRYPTO_ASSETS}
 

@@ -102,7 +102,9 @@ class TestReuse:
     async def test_a_pending_payment_is_reused(self):
         # Also when it was already charged: a new payment could then be paid a second time.
         billing = _billing()
-        billing.get_transaction.return_value = SimpleNamespace(Status="PENDING")
+        billing.get_transaction.return_value = SimpleNamespace(
+            Status="PENDING", GatewayType="TELEGRAM_STARS"
+        )
         dm = _dm(_plan())
         self._cached(dm)
 

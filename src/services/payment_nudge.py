@@ -59,6 +59,13 @@ def _text(value: Any) -> str:
     return value.decode() if isinstance(value, bytes) else str(value)
 
 
+async def remember_latest_payment(redis_client: Redis, telegram_id: int, payment_id: str) -> None:
+    """Reminders about this user's earlier payments stop: only the latest one may be nudged."""
+    await redis_client.set(
+        PaymentNudgeLatestKey(telegram_id=telegram_id).pack(), payment_id, ex=DATA_TTL_SECONDS
+    )
+
+
 async def schedule_payment_nudge(
     redis_client: Redis,
     *,
@@ -78,11 +85,7 @@ async def schedule_payment_nudge(
         json.dumps(data, ensure_ascii=False),
         ex=DATA_TTL_SECONDS,
     )
-    await redis_client.set(
-        PaymentNudgeLatestKey(telegram_id=telegram_id).pack(),
-        payment_id,
-        ex=DATA_TTL_SECONDS,
-    )
+    await remember_latest_payment(redis_client, telegram_id, payment_id)
     await redis_client.zadd(
         _QUEUE_KEY.pack(),
         {f"{payment_id}:{telegram_id}": created + NUDGE_DELAY_SECONDS},

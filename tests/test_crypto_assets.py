@@ -33,6 +33,7 @@ EXPECTED = {
     "eth": ("ethereum", "ETH"),
     "sol": ("solana", "SOL"),
     "usdc-sol": ("solana", "USDC"),
+    "usdt-sol": ("solana", "USDT"),
     "usdt-bsc": ("bsc", "USDT"),
     "bnb": ("bsc", "BNB"),
     "pol": ("polygon", "POL"),
@@ -164,8 +165,8 @@ def _dm_for_crypto(plan: PlanDto) -> MagicMock:
     return dm
 
 
-class TestPlaidlyIsNotSoldInTheBot:
-    """Stars only (bot terms 6.2): a Plaidly or crypto press, even a forged one, creates nothing."""
+class TestPlaidlyIsNotSoldWhileOff:
+    """APP_BOT_CRYPTO_PAYMENTS is off by default: a Plaidly or crypto press, even a forged one, creates nothing."""
 
     async def test_plaidly_method_press_is_ignored(self):
         plan = _plan_with_duration()

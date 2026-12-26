@@ -3,8 +3,10 @@
 Telegram Stars is always offered. Ruble gateways (Platega SBP and the other ruble gateways the bot
 offered before v0.61.5) are offered next to Stars while APP_BOT_RUBLE_PAYMENTS is on (the default,
 owner decision 2026-11-18). With it off the bot sells for Telegram Stars only (bot terms 6.2) and
-points people who want rubles to @compono_support. Crypto gateways and TON never appear in the bot
-checkout, whatever billing's is_active flag says.
+points people who want rubles to @compono_support. Crypto through Plaidly is offered after them
+while APP_BOT_CRYPTO_PAYMENTS is on (off by default, COM-232), in the coins APP_BOT_CRYPTO_ASSETS
+lists. The other crypto gateways and TON never appear in the bot checkout, whatever billing's
+is_active flag says.
 
 Telegram invoices (pre-checkout, successful_payment) are always Stars: use is_stars_gateway there.
 """
@@ -12,14 +14,16 @@ Telegram invoices (pre-checkout, successful_payment) are always Stars: use is_st
 from typing import Any, Iterable, Optional
 
 from src.core.config.base import BaseConfig
+from src.core.crypto_assets import CRYPTO_ASSETS_BY_ID, STABLECOINS, CryptoAsset
 from src.core.enums import Currency, PaymentGatewayType, PlanType, PurchaseType
 from src.infrastructure.billing.client import BillingClient
 from src.infrastructure.billing.converters import billing_price_details_to_dto
 from src.models.dto import PriceDetailsDto
 
 STARS_GATEWAYS = frozenset({PaymentGatewayType.TELEGRAM_STARS.value})
-# Ruble gateways the pre-v0.61.5 checkout offered. Crypto (PLATEGA_CRYPTO, PLAIDLY, CRYPTOMUS,
-# HELEKET, CRYPTOPAY) and TON stay out of the bot.
+CRYPTO_GATEWAYS = frozenset({PaymentGatewayType.PLAIDLY.value})
+# Ruble gateways the pre-v0.61.5 checkout offered. PLATEGA_CRYPTO, CRYPTOMUS, HELEKET, CRYPTOPAY and
+# TON stay out of the bot.
 RUBLE_GATEWAYS = frozenset(
     {
         PaymentGatewayType.PLATEGA.value,
@@ -37,11 +41,26 @@ RUBLE_SUPPORT_URL = "https://t.me/compono_support"
 
 class BotPaymentsConfig(BaseConfig, env_prefix="APP_BOT_"):
     ruble_payments: bool = True
+    crypto_payments: bool = False
+    crypto_assets: str = "usdc-sol"
 
 
 def ruble_payments_enabled() -> bool:
     """APP_BOT_RUBLE_PAYMENTS (default true). Read on every call so a test or restart flips it."""
     return BotPaymentsConfig().ruble_payments
+
+
+def offered_crypto_assets() -> list[CryptoAsset]:
+    """Coins the bot sells for, in the configured order; empty while crypto is off.
+
+    Crypto needs the ruble mode: with it off every screen says the bot sells for Stars only.
+    """
+    config = BotPaymentsConfig()
+    if not (config.ruble_payments and config.crypto_payments):
+        return []
+    ids = [asset_id.strip() for asset_id in config.crypto_assets.split(",")]
+    assets = [CRYPTO_ASSETS_BY_ID[i] for i in ids if i in CRYPTO_ASSETS_BY_ID]
+    return [asset for asset in assets if asset.token in STABLECOINS]
 
 
 def gateway_value(gateway_type: Any) -> str:
@@ -52,25 +71,35 @@ def is_stars_gateway(gateway_type: Any) -> bool:
     return gateway_value(gateway_type) in STARS_GATEWAYS
 
 
+def is_crypto_gateway(gateway_type: Any) -> bool:
+    return gateway_value(gateway_type) in CRYPTO_GATEWAYS
+
+
 def allowed_gateway_types() -> frozenset[str]:
-    if ruble_payments_enabled():
-        return STARS_GATEWAYS | RUBLE_GATEWAYS
-    return STARS_GATEWAYS
+    if not ruble_payments_enabled():
+        return STARS_GATEWAYS
+    if offered_crypto_assets():
+        return STARS_GATEWAYS | RUBLE_GATEWAYS | CRYPTO_GATEWAYS
+    return STARS_GATEWAYS | RUBLE_GATEWAYS
 
 
 def is_bot_payment_gateway(gateway_type: Any) -> bool:
-    """True for a method the bot may create a payment with (Stars, plus rubles when enabled)."""
+    """True for a method the bot may create a payment with (Stars, rubles and crypto when on)."""
     return gateway_value(gateway_type) in allowed_gateway_types()
 
 
 def bot_gateways(gateways: Iterable[Any]) -> list[Any]:
-    """Billing gateway rows the bot may offer: active, BOT/ALL channel, an allowed type."""
+    """Billing gateway rows the bot may offer: active, BOT/ALL channel, an allowed type.
+
+    Crypto comes last: callers take the first row for a free order, and crypto needs a coin choice.
+    """
     allowed = allowed_gateway_types()
-    return [
+    rows = [
         g
         for g in gateways
         if g.IsActive and g.Channel in BOT_CHANNELS and gateway_value(g.Type) in allowed
     ]
+    return sorted(rows, key=lambda g: is_crypto_gateway(g.Type))
 
 
 async def display_currency(billing: Any) -> str:
