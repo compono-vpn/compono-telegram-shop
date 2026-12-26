@@ -20,6 +20,7 @@ from src.infrastructure.billing import BillingClient
 from src.infrastructure.kafka.base_consumer import SupervisedKafkaConsumer
 from src.services.dedicated_ip import offer_country_choice
 from src.services.notification import NotificationService
+from src.services.source_survey import offer_source_survey
 from src.services.user import UserService
 
 
@@ -151,6 +152,7 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
 
         logger.info(f"Redirected user {telegram_id} to subscription success")
         await self._offer_dedicated_ip(telegram_id)
+        await self._offer_source_survey(telegram_id)
 
     async def _offer_dedicated_ip(self, telegram_id: int) -> None:
         try:
@@ -173,6 +175,22 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
         except Exception:
             logger.opt(exception=True).warning(
                 f"Could not offer the dedicated IP country after payment to {telegram_id}"
+            )
+
+    async def _offer_source_survey(self, telegram_id: int) -> None:
+        try:
+            async with self._container() as request_container:
+                user_service = await request_container.get(UserService)
+                user = await user_service.get(telegram_id)
+                if user:
+                    await offer_source_survey(
+                        user=user,
+                        billing=await request_container.get(BillingClient),
+                        notification_service=await request_container.get(NotificationService),
+                    )
+        except Exception:
+            logger.opt(exception=True).warning(
+                f"Could not offer the source survey after payment to {telegram_id}"
             )
 
     async def _start_redirect(self, telegram_id: int, state: State, data: dict) -> None:

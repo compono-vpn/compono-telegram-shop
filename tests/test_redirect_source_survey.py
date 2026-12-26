@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from aiogram import Bot
 from aiogram_dialog import BgManagerFactory
 
 from src.core.config import AppConfig
 from src.core.enums import PurchaseType
 from src.infrastructure.billing import BillingClient
+from src.infrastructure.kafka.consumer import UserNotificationConsumer
 from src.infrastructure.taskiq.tasks.redirects import redirect_to_successed_payment_task
 from src.services.notification import NotificationService
+from src.services.user import UserService
 from tests.conftest import make_user
 
 
@@ -83,3 +87,86 @@ class TestPaymentSuccessAsksTheSource:
         await _run(make_user(), PurchaseType.RENEW, factory, billing, ntf)
 
         assert order == ["payment_message"]
+
+
+def _consumer(user, factory, billing, ntf) -> UserNotificationConsumer:
+    deps = {
+        Bot: MagicMock(),
+        BgManagerFactory: factory,
+        BillingClient: billing,
+        NotificationService: ntf,
+        UserService: MagicMock(get=AsyncMock(return_value=user)),
+        AppConfig: MagicMock(),
+    }
+
+    @asynccontextmanager
+    async def container():
+        yield MagicMock(get=AsyncMock(side_effect=lambda dependency: deps[dependency]))
+
+    consumer = UserNotificationConsumer(MagicMock(), MagicMock())
+    consumer._container = container
+    return consumer
+
+
+PAID = {"redirect_to": "subscription_success", "purchase_type": "NEW"}
+
+
+class TestBillingRedirectAsksTheSource:
+    @pytest.fixture(autouse=True)
+    def _country(self, monkeypatch):
+        self.country = AsyncMock(return_value=False)
+        monkeypatch.setattr("src.infrastructure.kafka.consumer.offer_country_choice", self.country)
+
+    async def test_survey_follows_the_success_message(self):
+        order, factory, billing, ntf = _setup()
+        self.country.side_effect = lambda **kwargs: order.append("country")
+
+        await _consumer(make_user(), factory, billing, ntf)._handle_redirect(1750352084, PAID)
+
+        assert order == ["payment_message", "country", "survey"]
+        billing.claim_user_reminder.assert_awaited_once_with(1750352084, "SOURCE_SURVEY", "v1")
+
+    async def test_redelivered_event_does_not_ask_twice(self):
+        order, factory, billing, ntf = _setup()
+        billing.claim_user_reminder.side_effect = [True, False]
+        consumer = _consumer(make_user(), factory, billing, ntf)
+
+        await consumer._handle_redirect(1750352084, PAID)
+        await consumer._handle_redirect(1750352084, PAID)
+
+        assert order.count("survey") == 1
+
+    async def test_failed_country_offer_does_not_stop_the_survey(self):
+        order, factory, billing, ntf = _setup()
+        billing.get_current_subscription.side_effect = RuntimeError("billing down")
+
+        await _consumer(make_user(), factory, billing, ntf)._handle_redirect(1750352084, PAID)
+
+        assert order == ["payment_message", "survey"]
+
+    async def test_failing_survey_never_breaks_the_success_message(self):
+        order, factory, billing, ntf = _setup()
+        ntf.notify_user.side_effect = RuntimeError("telegram down")
+
+        await _consumer(make_user(), factory, billing, ntf)._handle_redirect(1750352084, PAID)
+
+        assert order == ["payment_message"]
+        self.country.assert_awaited_once()
+
+    async def test_unknown_user_is_not_asked(self):
+        order, factory, billing, ntf = _setup()
+
+        await _consumer(None, factory, billing, ntf)._handle_redirect(1750352084, PAID)
+
+        assert order == ["payment_message"]
+        billing.claim_user_reminder.assert_not_called()
+
+    async def test_proxy_payment_is_not_asked(self):
+        order, factory, billing, ntf = _setup()
+
+        await _consumer(make_user(), factory, billing, ntf)._handle_redirect(
+            1750352084, {"redirect_to": "proxy_success"}
+        )
+
+        assert order == ["payment_message"]
+        billing.claim_user_reminder.assert_not_called()

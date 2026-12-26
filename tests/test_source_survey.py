@@ -378,7 +378,7 @@ class TestTranslations:
 
 
 class TestSurveyIsAskedAfterPayment:
-    def test_only_the_payment_success_redirect_offers_the_survey(self):
+    def test_only_the_payment_success_redirects_offer_the_survey(self):
         src = Path(__file__).resolve().parent.parent / "src"
         callers = sorted(
             str(path.relative_to(src))
@@ -387,6 +387,7 @@ class TestSurveyIsAskedAfterPayment:
         )
 
         assert callers == [
+            "infrastructure/kafka/consumer.py",
             "infrastructure/taskiq/tasks/redirects.py",
             "services/source_survey.py",
         ]
