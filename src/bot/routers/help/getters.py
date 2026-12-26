@@ -1,3 +1,4 @@
+import asyncio
 from enum import StrEnum
 from typing import Any
 
@@ -112,8 +113,9 @@ async def connect_getter(
     remnawave_service: FromDishka[RemnawaveService],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    view, may_buy, payment_line = await _plan_view(user, billing, i18n)
-    servers = await check_servers(remnawave_service)
+    (view, may_buy, payment_line), servers = await asyncio.gather(
+        _plan_view(user, billing, i18n), check_servers(remnawave_service)
+    )
     down = ", ".join(servers.down)
     servers_line = i18n.get("help-extra-servers", state=servers.state.value, down=down)
     extra = "\n".join(filter(None, (payment_line, servers_line)))

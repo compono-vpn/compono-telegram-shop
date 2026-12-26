@@ -62,6 +62,7 @@ class PaymentState(StrEnum):
 
 class ServersState(StrEnum):
     UP = auto()
+    DEGRADED = auto()
     PARTLY_DOWN = auto()
     ALL_DOWN = auto()
     UNKNOWN = auto()
@@ -113,24 +114,43 @@ def _is_vpn_payment(transaction: BillingTransaction) -> bool:
     )
 
 
+def _refunded_days(paid: list[BillingTransaction], since: datetime) -> timedelta:
+    return timedelta(
+        days=sum(
+            max(t.Plan.duration, 0)
+            for t in paid
+            if t.Status == TransactionStatus.REFUNDED
+            and t.Plan is not None
+            and _utc(t.UpdatedAt or t.CreatedAt) > since
+        )
+    )
+
+
 def _is_applied(
-    completed: list[BillingTransaction], subscription: Optional[BaseSubscriptionDto]
+    paid: list[BillingTransaction], subscription: Optional[BaseSubscriptionDto]
 ) -> bool:
+    """paid: completed and refunded payments, oldest first.
+
+    Billing takes a refunded payment's days off the end of the plan at the time of the refund.
+    """
+    completed = [t for t in paid if t.Status == TransactionStatus.COMPLETED]
     if not completed:
         return True
+    last = completed[-1]
+    last_at = _utc(last.CreatedAt)
+    refunded = _refunded_days(paid, since=last_at)
     if subscription and plan_state(subscription) in (PlanState.ACTIVE, PlanState.LIMITED):
-        last = completed[-1]
-        due = min(_paid_until(_utc(last.CreatedAt), last), UNLIMITED)
+        due = _paid_until(last_at, last) - refunded
         return subscription.is_unlimited or subscription.expire_at >= due - EXPIRY_TOLERANCE
     end = _utc(None)
-    for transaction in completed:
-        end = min(
-            _paid_until(max(end, _utc(transaction.CreatedAt)), transaction),
-            UNLIMITED,
+    for transaction in paid:
+        refunded_before_last = (
+            transaction.Status == TransactionStatus.REFUNDED
+            and _utc(transaction.UpdatedAt or transaction.CreatedAt) <= last_at
         )
-        if end == UNLIMITED:
-            break
-    return end <= datetime_now()
+        if not refunded_before_last:
+            end = _paid_until(max(end, _utc(transaction.CreatedAt)), transaction)
+    return end - refunded <= datetime_now()
 
 
 def payment_state(
@@ -141,16 +161,21 @@ def payment_state(
 
     A paid but missing plan wins over everything newer, so nobody who has paid is asked to pay
     again. Billing completes a payment first and creates the plan up to a minute later, hence
-    ACTIVATING. Renewals add to the remaining time, so without a plan the payments are stacked. A
-    refund takes back only its own days in billing, so the other payments still count.
+    ACTIVATING. Renewals add to the remaining time, so without a plan the payments are stacked.
     """
     relevant = sorted(filter(_is_vpn_payment, transactions), key=lambda t: _utc(t.CreatedAt))
     if not relevant:
         return PaymentState.NONE
 
-    completed = [t for t in relevant if t.Status == TransactionStatus.COMPLETED]
-    if not _is_applied(completed, subscription):
-        finished_at = _utc(completed[-1].UpdatedAt or completed[-1].CreatedAt)
+    paid = [
+        t for t in relevant if t.Status in (TransactionStatus.COMPLETED, TransactionStatus.REFUNDED)
+    ]
+    if not _is_applied(paid, subscription):
+        finished_at = max(
+            _utc(t.UpdatedAt or t.CreatedAt)
+            for t in paid
+            if t.Status == TransactionStatus.COMPLETED
+        )
         if datetime_now() - finished_at < ACTIVATION_GRACE:
             return PaymentState.ACTIVATING
         return PaymentState.NOT_APPLIED
@@ -191,11 +216,14 @@ async def check_servers(remnawave_service: RemnawaveService) -> ServersCheck:
         return ServersCheck(ServersState.UNKNOWN)
     if not countries:
         return ServersCheck(ServersState.UNKNOWN)
-    if not any(up for nodes in countries.values() for up in nodes):
-        return ServersCheck(ServersState.ALL_DOWN)
     down = tuple(
         COUNTRY_LABELS.get(code, code)
         for code, nodes in sorted(countries.items())
-        if not all(nodes)
+        if not any(nodes)
     )
-    return ServersCheck(ServersState.PARTLY_DOWN if down else ServersState.UP, down)
+    if len(down) == len(countries):
+        return ServersCheck(ServersState.ALL_DOWN)
+    if down:
+        return ServersCheck(ServersState.PARTLY_DOWN, down)
+    some_down = any(not up for nodes in countries.values() for up in nodes)
+    return ServersCheck(ServersState.DEGRADED if some_down else ServersState.UP)

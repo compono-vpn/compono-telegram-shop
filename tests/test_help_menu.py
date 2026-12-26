@@ -65,7 +65,7 @@ GETTERS = {
 
 
 def tx(
-    status="COMPLETED", age_days=1, duration=30, plan_id=2, plan_type="BOTH", is_test=False, gateway="PLATEGA"
+    status="COMPLETED", age_days=1, duration=30, plan_id=2, plan_type="BOTH", is_test=False, gateway="PLATEGA", updated_days=None
 ):
     return BillingTransaction(
         Status=status,
@@ -73,6 +73,7 @@ def tx(
         GatewayType=gateway,
         Plan=BillingPlanSnapshot(id=plan_id, type=plan_type, duration=duration),
         CreatedAt=datetime_now() - timedelta(days=age_days),
+        UpdatedAt=None if updated_days is None else datetime_now() - timedelta(days=updated_days),
     )
 
 
@@ -182,6 +183,9 @@ def test_plan_state(subscription, expected):
         ([tx(age_days=5), tx("CANCELED")], TRIAL, PaymentState.NOT_APPLIED),
         ([tx("REFUNDED"), tx(age_days=40)], EXPIRED, PaymentState.REFUNDED),
         ([tx("REFUNDED"), tx(age_days=5)], EXPIRED, PaymentState.NOT_APPLIED),
+        ([tx(), tx("REFUNDED", 26, updated_days=0)], ENDS_SOON, PaymentState.APPLIED),
+        ([tx(age_days=10), tx("REFUNDED", 35, updated_days=20)], EXPIRED, PaymentState.NOT_APPLIED),
+        ([tx(age_days=10), tx("REFUNDED", 35, updated_days=2)], EXPIRED, PaymentState.ENDED),
         ([tx("CANCELED"), tx("REFUNDED", 2)], EXPIRED, PaymentState.FAILED),
     ],
 )
@@ -305,7 +309,8 @@ async def test_used_up_traffic_is_named_on_every_plan_screen():
 async def test_one_node_down_in_every_country_is_not_a_full_outage():
     remnawave = AsyncMock()
     remnawave.get_nodes_by_country.return_value = {"FI": [True, False], "SE": [True, False]}
-    assert (await check_servers(remnawave)).state == ServersState.PARTLY_DOWN
+    check = await check_servers(remnawave)
+    assert (check.state, check.down) == (ServersState.DEGRADED, ())
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -371,3 +376,11 @@ async def test_help_command(enabled):
 def test_help_texts_promise_no_refund_and_name_no_payment_method():
     texts = Path("assets/translations/ru/help.ftl").read_text(encoding="utf-8")
     assert not re.search(r"₽|СБП|[Кк]артой|крипт|componovpn\.com|верн[уё]м деньги", texts)
+
+
+@pytest.mark.parametrize("topic", [HelpTopic.CONNECT, HelpTopic.LINK])
+async def test_an_unpaid_invoice_does_not_hide_that_the_plan_ended(topic):
+    text, _ = await render(
+        topic, make_user(subscription=EXPIRED), transactions=[tx(age_days=60), tx("PENDING", 0)]
+    )
+    assert "Ваша подписка закончилась" in text and "не платите второй раз" in text
