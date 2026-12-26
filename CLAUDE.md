@@ -116,6 +116,19 @@ Turn it on only after the owner approved every text in `assets/translations/ru/h
   says, or there is no plan while the stacked payments still cover today; it wins over newer invoices.
 - Metric `bot_help_topics_total{topic,result}` (`opened`, `solved`).
 
+## Outage notices (COM-231, 2026-12-26): `APP_OUTAGE_NOTICES_ENABLED`, off by default
+
+`src/services/outage_notice.py`, run every minute by `src/infrastructure/taskiq/tasks/outage_notice.py`, reads the node
+monitor (`APP_OUTAGE_NOTICES_METRICS_URL`). A server that has been down for 10 minutes opens one incident and the owner
+(`BOT_DEV_ID`) gets the exact customer text with "send" and "skip" buttons. **No customer gets anything without that
+tap.** 5 minutes after recovery the "works again" text is offered the same way, for those who got the first one only.
+
+The buttons only record a decision in Redis; the next tick sends, after checking that the text is still true (server
+still down, suggested servers still up). Delivered ids are kept in Redis, so a restart continues without repeats.
+Recipients: billing's `SUBSCRIBED` audience. The bot's namespace must be allowed into `compono-node-monitor` (argocd
+`cluster-baseline`). The owner agreed to the mechanism; the texts `ntf-outage-down` and `ntf-outage-up` need the owner's
+yes before the switch goes on, and again after any change. Tests: `tests/test_outage_notice.py`.
+
 ## TV pairing (COM-202, needs compono-api `feat/tv-pairing` deployed first)
 
 The Android TV app shows a QR code for `t.me/compono_bot?start=tv-<CODE>` (8 Crockford base32

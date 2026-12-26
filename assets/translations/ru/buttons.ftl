@@ -206,6 +206,8 @@ btn-payment-nudge-pay = ⭐ Оплатить звёздами
 btn-payment-nudge-pay-rub = 💳 Оплатить
 btn-payment-nudge-other = 🔄 Другой способ
 btn-crypto-pay-rest = 🪙 Доплатить
+btn-outage-send = ✅ Отправить
+btn-outage-skip = ❌ Не отправлять
 btn-recovery-offer-accept = 🎁 Купить со скидкой 30%
 
 # Source survey

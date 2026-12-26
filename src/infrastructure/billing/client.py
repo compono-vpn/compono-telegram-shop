@@ -803,6 +803,13 @@ class BillingClient:
     # User reminders (durable claims and answers)
     # ------------------------------------------------------------------ #
 
+    async def active_customer_ids(self) -> list[int]:
+        """Telegram ids of everyone with an active plan who has not blocked the bot."""
+        data = await self._direct_request(
+            "GET", "/broadcasts/audience", params={"audience": "SUBSCRIBED"}
+        )
+        return [int(user["TelegramID"]) for user in data or []]
+
     async def claim_user_reminder(self, telegram_id: int, kind: str, dedup_key: str) -> bool:
         """Record a reminder; False means the same (user, kind, key) already exists."""
         data = await self._direct_request(

@@ -13,6 +13,7 @@ from src.core.constants import (
     CANCEL_SURVEY_PREFIX,
     DEDICATED_IP_PREFIX,
     GOTO_PREFIX,
+    OUTAGE_NOTICE_PREFIX,
     PAYMENT_NUDGE_PREFIX,
     PURCHASE_PREFIX,
     RECOVERY_OFFER_PREFIX,
@@ -255,6 +256,20 @@ def get_crypto_payment_keyboard(outcome: str, payment_url: str) -> InlineKeyboar
             )
         )
     builder.row(InlineKeyboardButton(text="btn-ruble-support", url=RUBLE_SUPPORT_URL))
+    return builder.as_markup()
+
+
+def get_outage_notice_keyboard(kind: str, incident_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.row(
+        *(
+            InlineKeyboardButton(
+                text=f"btn-outage-{decision}",
+                callback_data=f"{OUTAGE_NOTICE_PREFIX}{decision}:{kind}:{incident_id}",
+            )
+            for decision in ("send", "skip")
+        )
+    )
     return builder.as_markup()
 
 

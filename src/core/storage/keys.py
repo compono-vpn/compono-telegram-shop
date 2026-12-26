@@ -82,6 +82,27 @@ class DedicatedIpChoiceKey(StorageKey, prefix="dedicated_ip_choice"):
     telegram_id: int
 
 
+class OutageStateKey(StorageKey, prefix="outage_state"):
+    """Which servers are down since when, and the open incident."""
+
+
+class OutageLockKey(StorageKey, prefix="outage_lock"): ...
+
+
+class OutageDecisionKey(StorageKey, prefix="outage_decision"):
+    """The owner's tap on one notice; the first tap counts."""
+
+    incident_id: int
+    kind: str
+
+
+class OutageDeliveredKey(StorageKey, prefix="outage_delivered"):
+    """Who was already sent one notice, and whether it reached them."""
+
+    incident_id: int
+    kind: str
+
+
 class PendingPaymentNudgesKey(StorageKey, prefix="pending_payment_nudge"): ...
 
 
