@@ -33,6 +33,7 @@ from src.core.utils.message_payload import MessagePayload
 from src.infrastructure.billing import BillingClient
 from src.models.dto import BaseUserDto
 from src.services.notification import NotificationService
+from src.services.telegram_connect_retry import is_connect_failure
 
 DOWN_SECONDS = 10 * 60
 RECOVERED_SECONDS = 5 * 60
@@ -48,8 +49,9 @@ MAX_ALTERNATIVES = 2
 Kind = Literal["down", "up"]
 _METRIC = re.compile(r"^compono_node_up\{(?P<labels>.*)\}\s+(?P<value>\S+)$")
 _NAME = re.compile(r'(?:^|,)name="(?P<name>(?:[^"\\]|\\.)*)"')
-_SOURCE = re.compile(
-    r"^compono_(?:monitor_egress|subscription_fetch)_up(?:\{.*\})?\s+(?P<value>\S+)$"
+_EGRESS = re.compile(r"^compono_monitor_egress_up(?:\{.*\})?\s+(?P<value>\S+)$")
+_FETCH = re.compile(
+    r'^compono_subscription_fetch_up\{(?:.*,)?host="(?P<host>[^"]*)".*\}\s+(?P<value>\S+)$'
 )
 # The monitor's own alerts skip these placeholder entries of the subscription too.
 _PLACEHOLDER = 'address="0.0.0.0"'
@@ -62,6 +64,9 @@ class OutageNoticesConfig(BaseConfig, env_prefix="APP_OUTAGE_NOTICES_"):
     )
     # Customers in Russia connect through these; the direct ones are blocked there anyway.
     server_filter: str = "Белый список"
+    # The host the monitor reads the server list from. While that fails, its readings are old.
+    # The monitor also reports mirrors of the list, which say nothing about the readings.
+    subscription_host: str = "getfastlink.online"
 
 
 @dataclass
@@ -77,12 +82,17 @@ class Incident:
     up_since: Optional[float] = None
 
 
-def parse_servers(text: str, server_filter: str) -> Optional[dict[str, bool]]:
+def parse_servers(
+    text: str, server_filter: str, subscription_host: str
+) -> Optional[dict[str, bool]]:
     """Server name to "is up"; None when the monitor itself cannot be trusted."""
     servers: dict[str, bool] = {}
     for line in text.splitlines():
-        if source := _SOURCE.match(line):
-            if float(source["value"]) != 1:
+        if egress := _EGRESS.match(line):
+            if float(egress["value"]) != 1:
+                return None
+        elif fetch := _FETCH.match(line):
+            if fetch["host"] == subscription_host and float(fetch["value"]) != 1:
                 return None
         elif metric := _METRIC.match(line):
             name = _NAME.search(metric["labels"])
@@ -97,7 +107,10 @@ async def read_servers(config: OutageNoticesConfig) -> Optional[dict[str, bool]]
         async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
             response = await client.get(config.metrics_url)
             response.raise_for_status()
-        return parse_servers(response.text, config.server_filter)
+        servers = parse_servers(response.text, config.server_filter, config.subscription_host)
+        if servers is None:
+            logger.warning("Outage notices: the node monitor cannot see the servers right now")
+        return servers
     except (httpx.HTTPError, ValueError) as exception:
         logger.warning(f"Outage notices: the node monitor did not answer: {exception}")
         return None
@@ -164,9 +177,7 @@ class OutageNotices:
     async def _open(self, servers: dict[str, bool], now: float) -> None:
         known = {name for incident in self.incidents for name in incident.servers}
         long_down = sorted(
-            name
-            for name, since in self.down_since.items()
-            if name not in known and now - since >= DOWN_SECONDS
+            name for name in self.down_since if name not in known and self._long_down(name, now)
         )
         if not long_down:
             return
@@ -185,6 +196,9 @@ class OutageNotices:
             incident.stage = "all_down"
             await self._tell_owner("ntf-outage-all-down", incident, now)
         self.incidents.append(incident)
+
+    def _long_down(self, name: str, now: float) -> bool:
+        return name in self.down_since and now - self.down_since[name] >= DOWN_SECONDS
 
     async def _follow(self, incident: Incident, servers: dict[str, bool], now: float) -> None:
         if incident.stage == "up_offered":
@@ -211,6 +225,10 @@ class OutageNotices:
 
     async def _finish(self, incident: Incident, servers: dict[str, bool], now: float) -> None:
         decision = await self._decision(incident, "up")
+        if not decision and any(self._long_down(name, now) for name in incident.servers):
+            # A new outage of the same server gets its own pair of messages.
+            incident.stage = "closed"
+            return
         if decision == "send" and not _all_up(incident.servers, servers):
             # Customers were promised this message, so it is offered again after the next recovery.
             await self._tell_owner("ntf-outage-changed", incident, now)
@@ -218,8 +236,8 @@ class OutageNotices:
             incident.stage = "sent"
             incident.up_since = None
             return
-        if decision == "send":
-            await self._send("up", incident)
+        if decision == "send" and not await self._send("up", incident):
+            return
         if decision or now - incident.offered_at > OFFER_TTL_SECONDS:
             incident.stage = "closed"
 
@@ -233,8 +251,8 @@ class OutageNotices:
     async def _send_down(self, incident: Incident, servers: dict[str, bool], now: float) -> None:
         still_down = all(servers.get(name) is False for name in incident.servers)
         if still_down and _all_up(incident.alternatives, servers):
-            await self._send("down", incident)
-            incident.stage = "sent"
+            if await self._send("down", incident):
+                incident.stage = "sent"
         elif await self._delivered(incident, "down"):
             # A restart cut the sending short. Those who got the message must also get the next one.
             incident.stage = "sent"
@@ -266,8 +284,11 @@ class OutageNotices:
             )
         )
 
-    async def _send(self, kind: Kind, incident: Incident) -> None:
-        """Skips whoever was already sent it, so a restart continues where it stopped."""
+    async def _send(self, kind: Kind, incident: Incident) -> bool:
+        """Skips whoever was already sent it, so a restart continues where it stopped.
+
+        False when Telegram could not be reached: the next minute goes on with the rest.
+        """
         done = await self._delivered(incident, kind)
         if kind == "down":
             recipients = await self.billing.active_customer_ids()
@@ -280,6 +301,8 @@ class OutageNotices:
             await self._note(incident, kind, done, telegram_id, False)
             reached = await self._send_one(telegram_id, kind, incident)
             await self._note(incident, kind, done, telegram_id, reached)
+            if reached is None:
+                return False
             await asyncio.sleep(SEND_PAUSE_SECONDS)
         delivered = sum(done.values())
         logger.info(f"Outage notice '{kind}' reached {delivered} of {len(done)} customers")
@@ -292,11 +315,20 @@ class OutageNotices:
             )
         except TelegramAPIError:
             logger.opt(exception=True).warning("Could not report the outage notice to the owner")
+        return True
 
     async def _note(
-        self, incident: Incident, kind: Kind, done: dict[int, bool], telegram_id: int, reached: bool
+        self,
+        incident: Incident,
+        kind: Kind,
+        done: dict[int, bool],
+        telegram_id: int,
+        reached: Optional[bool],
     ) -> None:
-        done[telegram_id] = reached
+        if reached is None:
+            del done[telegram_id]
+        else:
+            done[telegram_id] = reached
         await self.redis.set(
             OutageDeliveredKey(incident_id=incident.id, kind=kind).pack(),
             json.dumps(done),
@@ -311,7 +343,8 @@ class OutageNotices:
         raw = await self.redis.get(OutageDeliveredKey(incident_id=incident.id, kind=kind).pack())
         return {int(key): value for key, value in json.loads(raw).items()} if raw else {}
 
-    async def _send_one(self, telegram_id: int, kind: Kind, incident: Incident) -> bool:
+    async def _send_one(self, telegram_id: int, kind: Kind, incident: Incident) -> Optional[bool]:
+        """None when nothing was sent because Telegram could not be reached at all."""
         payload = MessagePayload(
             i18n_key=f"ntf-outage-{kind}",
             i18n_kwargs=_text_kwargs(incident),
@@ -325,6 +358,9 @@ class OutageNotices:
                 await self._keep_lock(int(exception.retry_after))
                 await asyncio.sleep(exception.retry_after)
             except TelegramNetworkError as exception:
+                if is_connect_failure(exception):
+                    logger.warning(f"Outage notices wait, Telegram is unreachable: {exception}")
+                    return None
                 # It may have arrived. Counted as reached, so that "works again" is not missed.
                 logger.warning(f"Outage notice to '{telegram_id}' has no answer: {exception}")
                 return True

@@ -6,8 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError, TelegramRetryAfter
 from aiogram.types import Message
+from aiohttp import ClientConnectorError
 
 from src.bot.routers.extra.outage_notice import on_outage_decision, router
 from src.core.config.base import BaseConfig
@@ -243,6 +244,34 @@ async def test_a_crash_in_the_middle_of_sending_repeats_nobody():
     assert [i for i, _ in world.to_customers] == [1, 3]
 
 
+async def test_unreachable_telegram_leaves_the_rest_for_the_next_minute():
+    world = World()
+    await world.minutes(11, (DE,))
+    await world.tap("send")
+    unreachable = TelegramNetworkError(method=MagicMock(), message="no connection")
+    unreachable.__cause__ = ClientConnectorError(MagicMock(), OSError())
+    world.errors = {2: [unreachable]}
+    await world.tick((DE,))
+    assert [i for i, _ in world.to_customers] == [1]
+    await world.tick((DE,))
+    assert [i for i, _ in world.to_customers] == CUSTOMERS
+    assert world.text(world.to_owner[-1]) == "Сообщение о серверах получили 3 из 3 клиентов."
+
+
+async def test_an_ignored_recovery_offer_does_not_hide_the_next_outage():
+    world = World()
+    await world.minutes(11, (DE,))
+    await world.tap("send")
+    await world.tick((DE,))
+    await world.minutes(60)
+    await world.minutes(11, (DE,))
+    assert [o.i18n_key for o in world.offers] == [
+        "ntf-outage-offer-down",
+        "ntf-outage-offer-up",
+        "ntf-outage-offer-down",
+    ]
+
+
 async def test_switched_off_the_buttons_do_nothing(monkeypatch):
     world = World()
     await world.minutes(11, (DE,))
@@ -354,15 +383,16 @@ def test_the_monitor_output():
             'compono_node_up{address="b",name="🇩🇪 Germany · Direct"} 0.0',
             'compono_node_up{address="0.0.0.0",name="App · Белый список"} 0.0',
             "compono_monitor_egress_up 1.0",
-            "compono_subscription_fetch_up 1.0",
+            'compono_subscription_fetch_up{host="main.example"} 1.0',
+            'compono_subscription_fetch_up{host="mirror.example"} 0.0',
         ]
     )
-    assert parse_servers(text, "Белый список") == {DE: False, FI: True}
+    assert parse_servers(text, "Белый список", "main.example") == {DE: False, FI: True}
     blind = text.replace("egress_up 1.0", "egress_up 0.0")
-    assert parse_servers(blind, "Белый список") is None
-    stale = text.replace("fetch_up 1.0", "fetch_up 0.0")
-    assert parse_servers(stale, "Белый список") is None
-    assert parse_servers("", "Белый список") is None
+    assert parse_servers(blind, "Белый список", "main.example") is None
+    stale = text.replace('main.example"} 1.0', 'main.example"} 0.0')
+    assert parse_servers(stale, "Белый список", "main.example") is None
+    assert parse_servers("", "Белый список", "main.example") is None
 
 
 async def test_an_unreadable_monitor_changes_nothing():
