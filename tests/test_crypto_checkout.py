@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 
 from src.bot.keyboards import get_crypto_payment_keyboard
 from src.bot.routers.subscription.getters import (
@@ -148,6 +149,21 @@ class TestCheckout:
         assert not screen["can_change_crypto_asset"]
         assert screen["currency"] == "$"
 
+    async def test_another_method_after_crypto_shows_no_crypto_instructions(self, crypto):
+        billing, dm = _checkout()
+
+        async def text():
+            screen = await unwrap_inject(confirm_getter)(dm, make_i18n(), billing)
+            screen["period"] = "30 дней"
+            screen["devices"] = screen["traffic"] = "5"
+            return _hub().get("msg-subscription-confirm", **screen)
+
+        await _press(on_payment_method_select, dm, billing, PaymentGatewayType.PLAIDLY)
+        assert "ровно ту сумму" in await text()
+        await _press(on_payment_method_select, dm, billing, PaymentGatewayType.PLATEGA)
+        shown = await text()
+        assert "USDC" not in shown and "ровно ту сумму" not in shown
+
     async def test_several_coins_open_the_choice(self, two_coins):
         billing, dm = _checkout()
         await _press(on_payment_method_select, dm, billing, PaymentGatewayType.PLAIDLY)
@@ -209,8 +225,9 @@ NOTICE = {
 }
 
 
-async def _deliver(payload, user):
+async def _deliver(payload, user, error=None):
     notifications = AsyncMock()
+    notifications.notify_user.side_effect = error
     users = SimpleNamespace(get=AsyncMock(return_value=user))
     services = {UserService: users, NotificationService: notifications}
     request = SimpleNamespace(get=AsyncMock(side_effect=services.__getitem__))
@@ -257,6 +274,16 @@ class TestNotices:
     async def test_an_unknown_outcome_or_user_sends_nothing(self):
         assert not (await _deliver({**NOTICE, "outcome": "new"}, make_user())).await_count
         assert not (await _deliver({**NOTICE, "outcome": "expired"}, None)).await_count
+
+    async def test_a_message_telegram_refuses_does_not_hold_up_the_next_ones(self):
+        refused = TelegramBadRequest(method=MagicMock(), message="chat not found")
+        sent = await _deliver({**NOTICE, "outcome": "expired"}, make_user(), refused)
+        assert sent.await_count == 1
+
+    async def test_a_temporary_failure_is_retried(self):
+        broken = TelegramNetworkError(method=MagicMock(), message="timeout")
+        with pytest.raises(TelegramNetworkError):
+            await _deliver({**NOTICE, "outcome": "expired"}, make_user(), broken)
 
     def test_an_underpaid_notice_without_a_page_has_no_dead_button(self):
         keyboard = get_crypto_payment_keyboard("underpaid", "")

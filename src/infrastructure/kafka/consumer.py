@@ -1,4 +1,5 @@
 from aiogram import Bot
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.state import State
 from aiogram_dialog import BgManagerFactory, ShowMode, StartMode
 from dishka import AsyncContainer
@@ -178,18 +179,27 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
                 logger.warning(f"No user {telegram_id} for crypto payment '{payment_id}'")
                 return
             notification_service = await request_container.get(NotificationService)
-            await notification_service.notify_user(
-                user=user,
-                payload=MessagePayload(
-                    i18n_key=f"ntf-crypto-{outcome.replace('_', '-')}",
-                    i18n_kwargs=i18n_kwargs,
-                    reply_markup=get_crypto_payment_keyboard(
-                        outcome, str(payload.get("payment_url") or "")
-                    ),
-                    auto_delete_after=None,
-                    add_close_button=False,
+            message = MessagePayload(
+                i18n_key=f"ntf-crypto-{outcome.replace('_', '-')}",
+                i18n_kwargs=i18n_kwargs,
+                reply_markup=get_crypto_payment_keyboard(
+                    outcome, str(payload.get("payment_url") or "")
                 ),
+                auto_delete_after=None,
+                add_close_button=False,
             )
+            try:
+                await notification_service.notify_user(user=user, payload=message)
+            except TelegramBadRequest as exc:
+                # Telegram refuses this message for good; retrying would hold up every later one.
+                KAFKA_CONSUMER_DISCARDED_MESSAGES_TOTAL.labels(
+                    consumer=self.consumer_name, reason="telegram_bad_request"
+                ).inc()
+                logger.error(
+                    f"Could not tell {telegram_id} that crypto payment '{payment_id}' is "
+                    f"'{outcome}': {exc}"
+                )
+                return
         logger.info(f"Told {telegram_id} that crypto payment '{payment_id}' is '{outcome}'")
 
     async def _offer_dedicated_ip(self, telegram_id: int) -> None:

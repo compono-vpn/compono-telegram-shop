@@ -396,7 +396,9 @@ async def confirm_getter(
 
     is_plaidly = selected_payment_method == PaymentGatewayType.PLAIDLY
     crypto_asset_id = dialog_manager.dialog_data.get("selected_crypto_asset")
-    crypto_asset = CRYPTO_ASSETS_BY_ID.get(crypto_asset_id) if crypto_asset_id else None
+    # The coin stays in the dialog when the customer goes back and picks another method.
+    pays_with_crypto = is_plaidly and not is_free and crypto_asset_id
+    crypto_asset = CRYPTO_ASSETS_BY_ID.get(crypto_asset_id) if pays_with_crypto else None
     is_webapp = bool(
         is_plaidly and result_url and urlparse(result_url).hostname == "checkout.plaidly.io"
     )
