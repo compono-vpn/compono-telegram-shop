@@ -10,7 +10,7 @@ from aiogram_dialog.api.exceptions import (
 from src.bot.filters import PrivilegedFilter
 from src.bot.routers.extra.error import on_lost_context
 
-from . import dashboard, extra, menu, subscription
+from . import dashboard, extra, help, menu, subscription
 from .dashboard import (
     statistics,
     users,
@@ -41,6 +41,7 @@ def setup_routers(router: Router) -> None:
         #
         menu.handlers.router,
         menu.dialog.router,
+        help.dialog.router,
         #
         subscription.dialog.router,
         #

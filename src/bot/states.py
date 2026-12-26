@@ -13,6 +13,17 @@ class MainMenu(StatesGroup):
     CONNECT = State()
 
 
+class Help(StatesGroup):
+    MAIN = State()
+    CONNECT = State()
+    PAID = State()
+    PAY = State()
+    LINK = State()
+    WEBSITE = State()
+    DEDICATED_IP = State()
+    SOLVED = State()
+
+
 class Notification(StatesGroup):
     CLOSE = State()
 

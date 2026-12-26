@@ -3,12 +3,14 @@ import re
 from aiogram import Router
 from aiogram.filters import Command as FilterCommand
 from aiogram.types import Message
+from aiogram_dialog import DialogManager, ShowMode, StartMode
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from fluentogram import TranslatorRunner
 from loguru import logger
 
 from src.bot.keyboards import get_contact_support_keyboard
+from src.bot.states import Help
 from src.core.config.app import AppConfig
 from src.core.enums import Command
 from src.core.utils.formatters import affiliate_link
@@ -74,11 +76,20 @@ async def on_paysupport_command(
 async def on_help_command(
     message: Message,
     user: UserDto,
+    dialog_manager: DialogManager,
     config: AppConfig,
     i18n: FromDishka[TranslatorRunner],
     notification_service: FromDishka[NotificationService],
 ) -> None:
     logger.info(f"{log(user)} Call 'help' command")
+
+    if config.help_menu_enabled:
+        await dialog_manager.start(
+            state=Help.MAIN,
+            mode=StartMode.RESET_STACK,
+            show_mode=ShowMode.DELETE_AND_SEND,
+        )
+        return
 
     text = i18n.get("contact-support-help")
     support_username = config.bot.support_username.get_secret_value()

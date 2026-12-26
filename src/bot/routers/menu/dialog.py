@@ -17,7 +17,7 @@ from magic_filter import F
 
 from src.bot.routers.dashboard.users.handlers import on_user_search
 from src.bot.routers.subscription.handlers import on_buy_proxy
-from src.bot.states import MainMenu, Subscription
+from src.bot.states import Help, MainMenu, Subscription
 from src.bot.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.core.constants import MIDDLEWARE_DATA_KEY, PURCHASE_PREFIX, USER_KEY
 from src.core.enums import BannerName
@@ -121,6 +121,13 @@ menu = Window(
             text=I18nFormat("btn-menu-support"),
             id="support",
             url=Format("{support}"),
+            when=~F["help_menu"],
+        ),
+        Start(
+            text=I18nFormat("btn-menu-support"),
+            id="help",
+            state=Help.MAIN,
+            when=F["help_menu"],
         ),
     ),
     Row(

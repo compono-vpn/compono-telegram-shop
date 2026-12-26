@@ -89,6 +89,21 @@ nor redis): `uv pip install -e ../../tgmock` (from the repo root: the path to tg
 `SHOP_E2E=1 SHOP_E2E_REDIS_SERVER=<redis-server> uv run pytest tests/e2e -v -s`. On this Mac `/usr/local/bin/redis-server`
 is an x86 build that does not run, and the default docker context is a remote host, so build redis from source.
 
+## Help menu (COM-230, 2026-12-26): `APP_HELP_MENU_ENABLED`
+
+Default `false`: «Помощь» and `/help` open the support chat as before. With `true` they open `src/bot/routers/help/`: six
+topics (VPN does not connect, paid but no plan, cannot pay, link does not open, bought on the website, dedicated IP).
+Turn it on only after the owner approved every text in `assets/translations/ru/help.ftl`; a changed text needs a new yes.
+
+- Read-only by design: `src/services/help_checks.py` reads the plan, `list_transactions` and the panel's node list
+  (cached 1 minute). It never refunds, extends, blocks or changes a plan. `tests/test_help_menu.py` fails on any other call.
+- «Написать человеку» is on every screen and opens the support chat with the topic, plan and check result filled in, never
+  the subscription link. `/paysupport` (refunds) always goes to a person.
+- A check that fails or takes over 5 s says "could not check", not "all fine". Server state is what the panel sees, not
+  whether a Russian network can reach the server.
+- A completed payment that still covers today without a paid plan is `NOT_APPLIED`: no «Помогло», no plans, only a person.
+- Metric `bot_help_topics_total{topic,result}` (`opened`, `solved`).
+
 ## TV pairing (COM-202, needs compono-api `feat/tv-pairing` deployed first)
 
 The Android TV app shows a QR code for `t.me/compono_bot?start=tv-<CODE>` (8 Crockford base32

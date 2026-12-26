@@ -26,7 +26,7 @@ from remnapy.models.webhook import NodeDto
 
 from src.bot.keyboards import get_user_keyboard
 from src.core.config import AppConfig
-from src.core.constants import DATETIME_FORMAT, IMPORTED_TAG, TIME_5M
+from src.core.constants import DATETIME_FORMAT, IMPORTED_TAG, TIME_1M, TIME_5M
 from src.core.enums import (
     RemnaNodeEvent,
     RemnaUserEvent,
@@ -50,7 +50,7 @@ from src.core.utils.formatters import (
 from src.core.utils.message_payload import MessagePayload
 from src.core.utils.time import datetime_now
 from src.core.utils.types import RemnaUserDto
-from src.infrastructure.redis import RedisRepository
+from src.infrastructure.redis import RedisRepository, redis_cache
 from src.models.dto import (
     PlanSnapshotDto,
     RemnaSubscriptionDto,
@@ -168,6 +168,18 @@ class RemnawaveService(BaseService):
                     "legacy success-only response"
                 )
             logger.info(f"Restarted Hysteria canary node '{node.name}' after beta enrollment")
+
+    @redis_cache(prefix="help:countries_up", ttl=TIME_1M)
+    async def get_countries_up(self) -> dict[str, bool]:
+        """Country code -> every enabled exit there is connected to the panel."""
+        nodes = await self.remnawave.nodes.get_all_nodes()
+        countries: dict[str, bool] = {}
+        for node in nodes.root:
+            if node.is_disabled or HYSTERIA_CANARY_NODE_MARKER in node.name.lower():
+                continue
+            code = node.country_code.upper()
+            countries[code] = countries.get(code, True) and node.is_connected
+        return countries
 
     async def enroll_beta_tester(self, user: UserDto) -> BetaTesterEnrollmentResult:
         subscription = await self.subscription_service.get_current(user.telegram_id)

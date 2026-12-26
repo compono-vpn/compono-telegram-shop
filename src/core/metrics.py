@@ -214,3 +214,10 @@ def start_metrics_server(port: int) -> None:
         logger.info(f"Metrics HTTP server listening on port {port}")
     except OSError:
         logger.warning(f"Could not start metrics HTTP server on port {port}")
+
+
+HELP_TOPICS_TOTAL = Counter(
+    "bot_help_topics_total",
+    "Help menu: topics opened and marked as solved by the customer",
+    ["topic", "result"],
+)
