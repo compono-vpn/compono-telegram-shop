@@ -232,7 +232,8 @@ class FakeBilling:
             # Like billing: a 0-price payment completes by itself (CreatePayment queues the event).
             self._complete_later(payment_id)
         # Billing returns no URL for Stars (the bot makes the invoice link itself).
-        url = None if gateway == "TELEGRAM_STARS" else f"https://pay.platega.io/{payment_id}"
+        host = "checkout.plaidly.io" if gateway == "PLAIDLY" else "pay.platega.io"
+        url = None if gateway == "TELEGRAM_STARS" else f"https://{host}/{payment_id}"
         result = {"ID": payment_id, "URL": url}
         self.created.append({**body, **result})
         return result
