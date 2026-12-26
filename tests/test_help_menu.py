@@ -235,6 +235,7 @@ async def test_every_screen_renders_and_offers_a_person(topic, subscription, tra
     for value in (text, asked):
         assert not re.search(r"\{|\}|\$|!empty!|None|help-|msg-", value)
     assert FAKE_TOKEN not in asked
+    assert re.match(r"<b>[^<]+</b>\n\n\S", text)
     assert "back" in shown
 
 
