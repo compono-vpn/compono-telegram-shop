@@ -425,4 +425,5 @@ class WebLinkClaim(StrEnum):
     NOT_FOUND = "not_found"
     ALREADY_CLAIMED = "already_claimed"
     ACTIVE_SUBSCRIPTION = "active_subscription"
+    EMAIL_UNCONFIRMED = "email_unconfirmed"
     FAILED = "failed"

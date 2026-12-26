@@ -22,6 +22,7 @@ _RESULT_MESSAGES = {
     WebLinkClaim.NOT_FOUND: "msg-web-link-not-found",
     WebLinkClaim.ALREADY_CLAIMED: "msg-web-link-used",
     WebLinkClaim.ACTIVE_SUBSCRIPTION: "msg-web-link-active-subscription",
+    WebLinkClaim.EMAIL_UNCONFIRMED: "msg-web-link-email-unconfirmed",
 }
 
 

@@ -375,6 +375,8 @@ class BillingClient:
                 return WebLinkClaim.ALREADY_CLAIMED
             if e.status_code == 409 and "active_subscription" in e.message:
                 return WebLinkClaim.ACTIVE_SUBSCRIPTION
+            if e.status_code == 409 and "email_unconfirmed" in e.message:
+                return WebLinkClaim.EMAIL_UNCONFIRMED
             return WebLinkClaim.FAILED
         return WebLinkClaim.LINKED
 

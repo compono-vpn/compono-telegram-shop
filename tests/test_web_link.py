@@ -7,6 +7,7 @@ from fluentogram import TranslatorHub
 from fluentogram.storage import FileStorage
 
 from src.bot.routers.extra.web_link import (
+    _RESULT_MESSAGES,
     _is_web_link_start,
     on_web_link_cancel,
     on_web_link_confirm,
@@ -76,6 +77,7 @@ async def test_start_asks_before_linking():
         (WebLinkClaim.NOT_FOUND, "[msg-web-link-not-found]"),
         (WebLinkClaim.ALREADY_CLAIMED, "[msg-web-link-used]"),
         (WebLinkClaim.ACTIVE_SUBSCRIPTION, "[msg-web-link-active-subscription]"),
+        (WebLinkClaim.EMAIL_UNCONFIRMED, "[msg-web-link-email-unconfirmed]"),
     ],
 )
 async def test_confirm_reports_the_outcome(result, text):
@@ -113,6 +115,7 @@ async def test_cancel_links_nothing():
         (404, "404 page not found", WebLinkClaim.FAILED),
         (409, '{"error":"already_claimed"}', WebLinkClaim.ALREADY_CLAIMED),
         (409, '{"error":"active_subscription"}', WebLinkClaim.ACTIVE_SUBSCRIPTION),
+        (409, '{"error":"email_unconfirmed"}', WebLinkClaim.EMAIL_UNCONFIRMED),
         (500, "boom", WebLinkClaim.FAILED),
         (0, "network", WebLinkClaim.FAILED),
     ],
@@ -138,5 +141,5 @@ def test_russian_texts_exist():
         {"ru": ("ru",)}, storage=FileStorage(path=str(root / "{locale}")), root_locale="ru"
     )
     i18n = hub.get_translator_by_locale("ru")
-    for key in ("confirm", "done", "not-found", "used", "active-subscription", "failed"):
-        assert i18n.get(f"msg-web-link-{key}")
+    for key in ("msg-web-link-confirm", "msg-web-link-failed", *_RESULT_MESSAGES.values()):
+        assert i18n.get(key)
