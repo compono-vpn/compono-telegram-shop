@@ -341,6 +341,7 @@ class RemnawaveService(BaseService):
         plan: Optional[PlanSnapshotDto] = None,
         subscription: Optional[SubscriptionDto] = None,
         reset_traffic: bool = False,
+        keep_squads: bool = False,
     ) -> UserResponseDto:
         if subscription:
             logger.info(
@@ -372,12 +373,18 @@ class RemnawaveService(BaseService):
         else:
             raise ValueError("Either 'plan' or 'subscription' must be provided")
 
-        internal_squads = await self._with_privileged_squad(user, internal_squads)
+        # COM-228: for a while after a plan loses servers the panel keeps the old
+        # squads of paying customers, while billing already stores the new ones.
+        squads = (
+            {}
+            if keep_squads
+            else {"active_internal_squads": await self._with_privileged_squad(user, internal_squads)}
+        )
 
         updated_user = await self.remnawave.users.update_user(
             UpdateUserRequestDto(
                 uuid=uuid,
-                active_internal_squads=internal_squads,
+                **squads,
                 external_squad_uuid=external_squad,
                 description=user.remna_description,
                 tag=tag,

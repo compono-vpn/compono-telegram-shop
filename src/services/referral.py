@@ -157,6 +157,7 @@ class ReferralService(BaseService):
                 user=user,
                 uuid=subscription.user_remna_id,
                 subscription=subscription,
+                keep_squads=True,
             )
             await self.mark_reward_as_issued(reward.id)  # type: ignore[arg-type]
             await self.notification_service.notify_user(

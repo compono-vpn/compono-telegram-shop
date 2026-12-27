@@ -436,6 +436,7 @@ async def on_traffic_limit_select(
         user=target_user,
         uuid=subscription.user_remna_id,
         subscription=subscription,
+        keep_squads=True,
     )
 
     logger.info(
@@ -483,6 +484,7 @@ async def on_traffic_limit_input(
         user=target_user,
         uuid=subscription.user_remna_id,
         subscription=subscription,
+        keep_squads=True,
     )
 
     logger.info(f"{log(user)} Changed traffic limit to '{number}' for '{target_telegram_id}'")
@@ -519,6 +521,7 @@ async def on_device_limit_select(
         user=target_user,
         uuid=subscription.user_remna_id,
         subscription=subscription,
+        keep_squads=True,
     )
 
     logger.info(
@@ -566,6 +569,7 @@ async def on_device_limit_input(
         user=target_user,
         uuid=subscription.user_remna_id,
         subscription=subscription,
+        keep_squads=True,
     )
 
     logger.info(f"{log(user)} Changed device limit to '{number}' for '{target_telegram_id}'")
@@ -644,6 +648,7 @@ async def on_external_squad_select(
         user=target_user,
         uuid=subscription.user_remna_id,
         subscription=subscription,
+        keep_squads=True,
     )
 
 
@@ -779,6 +784,7 @@ async def on_duration_select(
         user=target_user,
         uuid=subscription.user_remna_id,
         subscription=subscription,
+        keep_squads=True,
     )
     logger.info(
         f"{log(user)} {'Added' if selected_duration > 0 else 'Subtracted'} "
@@ -837,6 +843,7 @@ async def on_duration_input(
         user=target_user,
         uuid=subscription.user_remna_id,
         subscription=subscription,
+        keep_squads=True,
     )
     logger.info(
         f"{log(user)} {'Added' if number > 0 else 'Subtracted'} "

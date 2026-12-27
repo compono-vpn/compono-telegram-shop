@@ -606,6 +606,33 @@ class TestUpdatedUser:
         request = svc.remnawave.users.update_user.call_args.args[0]
         assert request.active_internal_squads == [plan_squad, admin_squad]
 
+    async def test_keep_squads_leaves_them_out_of_the_request(self):
+        svc = _make_service()
+        svc.remnawave.users.update_user.return_value = _make_remna_user_response()
+        uid = uuid4()
+        sub = SubscriptionDto(
+            user_remna_id=uid,
+            status=SubscriptionStatus.ACTIVE,
+            traffic_limit=300,
+            device_limit=6,
+            traffic_limit_strategy=TrafficLimitStrategy.MONTH,
+            tag=None,
+            internal_squads=[uuid4()],
+            external_squad=None,
+            expire_at=_NOW + timedelta(days=30),
+            url="https://panel.internal.com/sub/token123",
+            plan=make_plan_snapshot(),
+        )
+
+        await svc.updated_user(
+            make_user(telegram_id=100), uid, subscription=sub, keep_squads=True
+        )
+
+        request = svc.remnawave.users.update_user.call_args.args[0]
+        body = request.model_dump(exclude_unset=True, by_alias=True, mode="json")
+        assert "activeInternalSquads" not in body
+        assert "expireAt" in body
+
     async def test_raises_when_no_plan_or_subscription(self):
         svc = _make_service()
         user = make_user(telegram_id=100)

@@ -177,6 +177,7 @@ class LoyaltyRewardService(BaseService):
             user=user,
             uuid=subscription.user_remna_id,
             subscription=subscription,
+            keep_squads=True,
         )
         await self.notification_service.notify_user(
             user=user,

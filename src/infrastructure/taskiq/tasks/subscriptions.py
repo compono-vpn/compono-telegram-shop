@@ -250,6 +250,7 @@ async def _handle_renew_purchase(
         user=user,
         uuid=subscription.user_remna_id,
         subscription=subscription,
+        keep_squads=True,
     )
     await mark_applied(redis_client, idempotency_key)
 
