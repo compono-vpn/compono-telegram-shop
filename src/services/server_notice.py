@@ -15,7 +15,7 @@ from redis.asyncio import Redis
 from src.bot.keyboards import get_server_notice_keyboard
 from src.bot.plan_screen import split_name
 from src.core.config.base import BaseConfig
-from src.core.enums import Locale
+from src.core.enums import Locale, SubscriptionStatus
 from src.core.storage.keys import ServerNoticeLockKey
 from src.core.utils.message_payload import MessagePayload
 from src.core.utils.time import MSK
@@ -60,14 +60,24 @@ class ServerNotices:
             for one in ending:
                 if plans.get(one.plan_id) in COUNTRIES:
                     await self.redis.set(lock, "1", ex=LOCK_SECONDS)
-                    await self._write_to(one, plans[one.plan_id], now)
+                    try:
+                        await self._write_to(one, plans[one.plan_id], now)
+                    except TelegramRetryAfter as exception:
+                        logger.warning(f"Server notices wait for the next run: {exception}")
+                        return
+                    except Exception as exception:
+                        logger.error(f"Server notice for '{one.telegram_id}' failed: {exception}")
         finally:
             await self.redis.delete(lock)
 
     async def _write_to(self, ending: BillingServerGraceEnding, plan: str, now: datetime) -> None:
         telegram_id = ending.telegram_id
         subscription = await self.billing.get_current_subscription(telegram_id)
-        if not subscription or not subscription.ExpireAt:
+        if (
+            not subscription
+            or not subscription.ExpireAt
+            or subscription.Status not in (SubscriptionStatus.ACTIVE, SubscriptionStatus.LIMITED)
+        ):
             return
         key = f"{ending.ends_at.astimezone(MSK):%Y-%m-%d}"
         if not await self.billing.claim_user_reminder(telegram_id, KIND, key):
@@ -87,9 +97,9 @@ class ServerNotices:
         user = BaseUserDto(telegram_id=telegram_id, name=str(telegram_id), language=Locale.RU)
         try:
             await self.notifications.notify_user(user=user, payload=payload)
-        except TelegramRetryAfter as exception:
+        except TelegramRetryAfter:
             await self.billing.release_user_reminder(telegram_id, KIND, key)
-            await asyncio.sleep(exception.retry_after)
+            raise
         except TelegramAPIError as exception:
             logger.warning(f"Server notice did not reach '{telegram_id}': {exception}")
             if isinstance(exception, TelegramNetworkError) and is_connect_failure(exception):

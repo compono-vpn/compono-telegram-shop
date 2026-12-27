@@ -139,8 +139,25 @@ async def test_telegram_asking_to_wait_is_tried_again():
     world = World((10, 2))
     world.errors = [TelegramRetryAfter(None, "slow down", 1)]
     await world.tick()
+    assert world.sent == []
     await world.tick()
     assert len(world.sent) == 1
+
+
+async def test_a_failing_customer_does_not_stop_the_others():
+    world = World((10, 2), (20, 2))
+    subscription = world.billing.get_current_subscription.return_value
+    world.billing.get_current_subscription.side_effect = [RuntimeError("500"), subscription]
+    await world.tick()
+    assert [user for user, _ in world.sent] == [20]
+
+
+async def test_a_disabled_subscription_gets_nothing():
+    world = World((10, 2))
+    world.billing.get_current_subscription.return_value.Status = "DISABLED"
+    await world.tick()
+    assert world.sent == []
+    assert not world.claims
 
 
 async def test_a_second_worker_waits():

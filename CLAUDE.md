@@ -143,6 +143,13 @@ The bot must be a channel admin allowed to post. Once a day the worker logs whet
 ("Price notices: next is"). The button opens the list of periods (`gt_purchase_periods`). Remove all of this after
 February 1. Tests: `tests/test_price_notice.py`.
 
+## Server notices (COM-228): `APP_SERVER_NOTICES_ENABLED`, off by default
+
+`src/services/server_notice.py`, run every 10 minutes from 12:00 to 21:00 Moscow. Billing's `/server-grace/ending?days=3`
+names the people whose old servers end while their subscription goes on; each gets `ntf-servers-fewer` once (billing
+reminder, kind `SERVER_NOTICE`, key = the Moscow date). `COUNTRIES` and the text repeat billing's plan texts: change them
+together, and changed text needs the owner's new yes. Tests: `tests/test_server_notice.py`.
+
 ## TV pairing (COM-202, needs compono-api `feat/tv-pairing` deployed first)
 
 The Android TV app shows a QR code for `t.me/compono_bot?start=tv-<CODE>` (8 Crockford base32
