@@ -37,6 +37,8 @@ STATE_TTL_SECONDS = 90 * DAY_SECONDS
 LOCK_SECONDS = 5 * 60
 MIN_DIRECT_RATIO = 0.8
 STUCK_SECONDS = 5 * 60
+# The panel's own answer for a deleted host; any other 404 may be a wrong route.
+HOST_NOT_FOUND = "A046"
 
 _SAMPLE = re.compile(
     r"^(?P<metric>compono_exit_node_connected|compono_relay_upstream_success_ratio"
@@ -80,7 +82,7 @@ class Hidden:
     reminded_at: float = 0
 
     def enter(self, stage: str, now: float) -> None:
-        self.stage, self.stage_since, self.stuck, self.healthy_since = stage, now, False, None
+        self.stage, self.stage_since, self.healthy_since = stage, now, None
 
 
 def country_code(name: str) -> Optional[str]:
@@ -266,6 +268,9 @@ class DeadServers:
         is_lost = _is_lost(hidden.code, readings) and not readings.routes.get(hidden.code)
         if hidden.stage == "hiding" and not is_lost:
             hidden.enter("restoring", now)
+            if not hidden.announced:
+                # It never left the list completely, so it does not count for the second time.
+                self.history = [entry for entry in self.history if entry[1] != hidden.since]
         elif hidden.stage == "restoring" and is_lost:
             hidden.enter("hiding", now)
         if hidden.stage != "hidden":
@@ -319,6 +324,7 @@ class DeadServers:
         # Saved first: a message that fails must not repeat the switching.
         if hide:
             kind = "hidden-by-hand" if hidden.by_hand else "hidden"
+            hidden.stuck = False
             hidden.enter("hidden", now)
             should_tell, hidden.announced = not hidden.announced, True
         else:
@@ -335,9 +341,10 @@ class DeadServers:
             await self.remnawave.hosts.update_host(
                 UpdateHostRequestDto(uuid=UUID(uuid), is_disabled=hide)
             )
-        except NotFoundError:
-            logger.warning(f"Dead servers: host {uuid} of '{hidden.name}' no longer exists")
         except (ApiError, HTTPError) as exception:
+            if isinstance(exception, NotFoundError) and exception.error.code == HOST_NOT_FOUND:
+                logger.warning(f"Dead servers: host {uuid} of '{hidden.name}' no longer exists")
+                return True
             logger.error(f"Dead servers: host {uuid} of '{hidden.name}' not switched: {exception}")
             return False
         return True

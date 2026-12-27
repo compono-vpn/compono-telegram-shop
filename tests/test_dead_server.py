@@ -34,6 +34,7 @@ class World:
         self.changes: list[tuple[int, bool]] = []
         self.failing: set[int] = set()
         self.deleted: set[int] = set()
+        self.not_found = "A046"
         self.told: list[str] = []
         self.owner_unreachable = False
 
@@ -42,7 +43,7 @@ class World:
 
     async def update_host(self, body):
         if body.uuid.int in self.deleted:
-            raise NotFoundError(404, SimpleNamespace(code="A2", message="gone"))
+            raise NotFoundError(404, SimpleNamespace(code=self.not_found, message="gone"))
         if body.uuid.int in self.failing:
             raise ApiError(500, SimpleNamespace(code="A1", message="no"))
         assert body.model_dump(exclude_none=True).keys() == {"uuid", "is_disabled"}
@@ -223,7 +224,10 @@ async def test_a_host_that_fails_or_is_gone_does_not_keep_the_others_off():
     await world.minutes(30)
     assert world.off() == {1, 3}
     assert world.told == ["hidden", "stuck"]
-    world.failing, world.deleted = set(), {1}
+    world.failing, world.deleted, world.not_found = set(), {1}, "other"
+    await world.minutes(1)
+    assert world.told == ["hidden", "stuck"], "a wrong route is not a deleted host"
+    world.not_found = "A046"
     await world.minutes(1)
     assert world.told == ["hidden", "stuck", "back"]
 
@@ -238,6 +242,19 @@ async def test_a_server_that_recovers_before_it_is_fully_hidden_is_listed_again(
     world.failing = set()
     await world.minutes(1)
     assert world.off() == {3} and world.told == []
+    await world.minutes(31, down=("NL",))
+    assert world.told == ["hidden"], "the unfinished attempt does not count"
+
+
+@pytest.mark.asyncio
+async def test_a_stuck_hiding_that_turns_around_ends_with_a_message():
+    world = World()
+    world.failing = {2}
+    await world.minutes(40, down=("NL",))
+    await world.minutes(1)
+    world.failing = set()
+    await world.minutes(1)
+    assert world.off() == {3} and world.told == ["stuck", "back"]
 
 
 @pytest.mark.asyncio
