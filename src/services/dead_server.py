@@ -14,14 +14,14 @@ import re
 import time
 from dataclasses import dataclass, field
 from html import escape
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 from uuid import UUID
 
 from httpx import HTTPError
 from loguru import logger
 from redis.asyncio import Redis
 from remnapy import RemnawaveSDK
-from remnapy.exceptions import ApiError
+from remnapy.exceptions import ApiError, NotFoundError
 from remnapy.models import UpdateHostRequestDto
 
 from src.core.config.base import BaseConfig
@@ -36,9 +36,11 @@ DAY_SECONDS = 24 * 60 * 60
 STATE_TTL_SECONDS = 90 * DAY_SECONDS
 LOCK_SECONDS = 5 * 60
 MIN_DIRECT_RATIO = 0.8
+STUCK_SECONDS = 5 * 60
 
 _SAMPLE = re.compile(
-    r"^(?P<metric>compono_exit_node_connected|compono_relay_upstream_success_ratio)"
+    r"^(?P<metric>compono_exit_node_connected|compono_relay_upstream_success_ratio"
+    r"|compono_relay_up|compono_subscription_fetch_timestamp_seconds)"
     r"\{(?P<labels>.*)\}\s+(?P<value>\S+)$"
 )
 _LABEL = re.compile(r'(\w+)="((?:[^"\\]|\\.)*)"')
@@ -72,7 +74,13 @@ class Hidden:
     healthy_since: Optional[float] = None
     # hiding: hosts are being switched off; hidden: all are off; restoring: being switched on.
     stage: str = "hiding"
+    stage_since: float = 0
+    announced: bool = False
+    stuck: bool = False
     reminded_at: float = 0
+
+    def enter(self, stage: str, now: float) -> None:
+        self.stage, self.stage_since, self.stuck, self.healthy_since = stage, now, False, None
 
 
 def country_code(name: str) -> Optional[str]:
@@ -80,33 +88,62 @@ def country_code(name: str) -> Optional[str]:
     letters = [ord(char) - 0x1F1E6 for char in name.strip()[:2]]
     if len(letters) < 2 or not all(0 <= letter < 26 for letter in letters):
         return None
-    code = "".join(chr(ord("A") + letter) for letter in letters)
+    return _same_code("".join(chr(ord("A") + letter) for letter in letters))
+
+
+def _same_code(code: str) -> str:
     return "UK" if code == "GB" else code
 
 
-def read_metrics(text: str, routes: dict[str, bool]) -> Readings:
-    """`routes` are the outage notices' readings of the same page: route name to "is up"."""
-    readings = Readings({}, {}, {}, {})
+def _samples(text: str) -> Iterator[tuple[str, dict[str, str], float]]:
+    for line in text.splitlines():
+        if sample := _SAMPLE.match(line):
+            yield sample["metric"], dict(_LABEL.findall(sample["labels"])), float(sample["value"])
+
+
+def read_metrics(text: str, routes: dict[str, bool], now: float) -> Optional[Readings]:
+    """Reads the page; `routes` are the outage notices' readings of it: route name to "is up".
+
+    None when the monitor has stopped measuring: its page then keeps the last values.
+    """
+    samples = list(_samples(text))
+    fetches = [value for metric, _, value in samples if metric.endswith("_timestamp_seconds")]
+    if now - max(fetches, default=0) > GAP_SECONDS:
+        logger.warning("Dead servers: the node monitor has stopped measuring")
+        return None
+    readings = Readings({}, _connected(samples), _reachable(samples), {})
     for name, is_up in routes.items():
         if code := country_code(name):
             readings.routes[code] = is_up and readings.routes.get(code, True)
             readings.names[code] = name.split("·")[0].strip()
-    ratios: dict[str, float] = {}
-    for line in text.splitlines():
-        if not (sample := _SAMPLE.match(line)):
-            continue
-        labels = dict(_LABEL.findall(sample["labels"]))
-        value = float(sample["value"])
-        if sample["metric"] == "compono_exit_node_connected":
-            if node := _NODE.match(labels.get("name", "")):
-                code = node["code"]
-                # A country can have two nodes on one server: dead means that both are gone.
-                readings.connected[code] = value == 1 or readings.connected.get(code, False)
-        elif direct := _DIRECT.match(labels.get("sni", "")):
-            code = direct["code"].upper()
-            ratios[code] = max(value, ratios.get(code, 0))
-    readings.reachable = {code: ratio >= MIN_DIRECT_RATIO for code, ratio in ratios.items()}
     return readings
+
+
+def _connected(samples: list[tuple[str, dict[str, str], float]]) -> dict[str, bool]:
+    """A country can have two nodes on one server: it is lost only when both are."""
+    connected: dict[str, bool] = {}
+    for metric, labels, value in samples:
+        node = _NODE.match(labels.get("name", ""))
+        if metric == "compono_exit_node_connected" and node:
+            code = _same_code(node["code"])
+            connected[code] = value == 1 or connected.get(code, False)
+    return connected
+
+
+def _reachable(samples: list[tuple[str, dict[str, str], float]]) -> dict[str, bool]:
+    """A relay that does not answer keeps its last ratios on the page, so it does not count."""
+    relays = {
+        labels.get("relay")
+        for metric, labels, value in samples
+        if metric == "compono_relay_up" and value == 1
+    }
+    reachable: dict[str, bool] = {}
+    for metric, labels, value in samples:
+        direct = _DIRECT.match(labels.get("sni", ""))
+        if metric.endswith("_success_ratio") and direct and labels.get("relay") in relays:
+            code = _same_code(direct["code"].upper())
+            reachable[code] = value >= MIN_DIRECT_RATIO or reachable.get(code, False)
+    return reachable
 
 
 class DeadServers:
@@ -123,7 +160,7 @@ class DeadServers:
         self.act = act
         self.dead_since: dict[str, float] = {}
         self.hidden: Optional[Hidden] = None
-        self.history: list[tuple[str, float]] = []
+        self.history: list[tuple[str, float, bool]] = []
         self.warned: list[str] = []
         self.checked_at: float = 0
 
@@ -145,7 +182,7 @@ class DeadServers:
         state = json.loads(raw) if raw else {}
         self.dead_since = state.get("dead_since", {})
         self.hidden = Hidden(**state["hidden"]) if state.get("hidden") else None
-        self.history = [(code, at) for code, at in state.get("history", [])]
+        self.history = [tuple(entry) for entry in state.get("history", [])]
         self.warned = state.get("warned", [])
         self.checked_at = state.get("checked_at", 0)
 
@@ -168,11 +205,11 @@ class DeadServers:
             if self.hidden:
                 self.hidden.healthy_since = None
         self.checked_at = now
-        self.history = [(code, at) for code, at in self.history if now - at < DAY_SECONDS]
+        self.history = [entry for entry in self.history if now - entry[1] < DAY_SECONDS]
         dead = {
             code
             for code, is_up in readings.routes.items()
-            if not is_up and readings.connected.get(code) is False
+            if not is_up and _is_lost(code, readings)
         }
         self.dead_since = {code: self.dead_since.get(code, now) for code in sorted(dead)}
         self.warned = [code for code in self.warned if code in dead]
@@ -203,14 +240,15 @@ class DeadServers:
             name=readings.names[code],
             since=now,
             real=self.act,
-            by_hand=any(earlier == code for earlier, _ in self.history),
+            by_hand=any(c == code and real == self.act for c, _, real in self.history),
             hosts=hosts,
+            stage_since=now,
             reminded_at=now,
         )
-        self.history.append((code, now))
+        self.history.append((code, now, self.act))
         # Written down before the first change, so that a crash cannot leave a host off for good.
         await self._save()
-        await self._switch(self.hidden, disabled=True, done="hidden")
+        await self._switch(self.hidden, now)
 
     async def _hosts_to_hide(self, code: str) -> list[str]:
         try:
@@ -225,30 +263,33 @@ class DeadServers:
         ]
 
     async def _follow(self, hidden: Hidden, readings: Readings, now: float) -> None:
-        if hidden.stage == "hiding":
-            await self._switch(hidden, disabled=True, done="hidden")
+        is_lost = _is_lost(hidden.code, readings) and not readings.routes.get(hidden.code)
+        if hidden.stage == "hiding" and not is_lost:
+            hidden.enter("restoring", now)
+        elif hidden.stage == "restoring" and is_lost:
+            hidden.enter("hiding", now)
+        if hidden.stage != "hidden":
+            await self._switch(hidden, now)
             return
-        if hidden.stage == "restoring":
-            await self._switch(hidden, disabled=False, done="back")
-            return
-        if hidden.by_hand:
-            if await self._is_listed_again(hidden):
-                self.hidden = None
+        if hidden.by_hand and await self._is_listed_again(hidden):
+            self.hidden = None
             return
         # The route of a hidden server is not measured: the monitor reads the customers' list.
-        healthy = readings.connected.get(hidden.code) and readings.reachable.get(hidden.code)
-        if hidden.real is False and readings.routes.get(hidden.code) is False:
-            healthy = False
-        if healthy:
-            hidden.healthy_since = hidden.healthy_since or now
-            if now - hidden.healthy_since >= HEALTHY_SECONDS:
-                hidden.stage = "restoring"
-                await self._save()
-                await self._switch(hidden, disabled=False, done="back")
-                return
-        else:
-            hidden.healthy_since = None
-        if now - hidden.reminded_at >= DAY_SECONDS:
+        healthy = (
+            readings.connected.get(hidden.code)
+            and readings.reachable.get(hidden.code)
+            and readings.routes.get(hidden.code) is not False
+        )
+        hidden.healthy_since = (hidden.healthy_since or now) if healthy else None
+        if (
+            not hidden.by_hand
+            and hidden.healthy_since
+            and now - hidden.healthy_since >= HEALTHY_SECONDS
+        ):
+            hidden.enter("restoring", now)
+            await self._save()
+            await self._switch(hidden, now)
+        elif now - hidden.reminded_at >= DAY_SECONDS:
             hidden.reminded_at = now
             await self._tell("still", hidden.name, hidden.real)
 
@@ -262,28 +303,44 @@ class DeadServers:
             return False
         return not any(str(host.uuid) in hidden.hosts and host.is_disabled for host in hosts)
 
-    async def _switch(self, hidden: Hidden, disabled: bool, done: str) -> None:
-        """Asks for the same state again after a failure; the next minute goes on with the rest."""
-        if hidden.real:
-            try:
-                for uuid in hidden.hosts:
-                    await self.remnawave.hosts.update_host(
-                        UpdateHostRequestDto(uuid=UUID(uuid), is_disabled=disabled)
-                    )
-            except (ApiError, HTTPError) as exception:
-                logger.error(f"Dead servers: '{hidden.name}' not switched yet: {exception}")
-                return
+    async def _switch(self, hidden: Hidden, now: float) -> None:
+        """Whatever fails is asked for again the next minute; the other hosts do not wait for it."""
+        hide = hidden.stage == "hiding"
+        failed = [uuid for uuid in hidden.hosts if not await self._switch_host(hidden, uuid, hide)]
+        if failed:
+            if not hidden.stuck and now - hidden.stage_since >= STUCK_SECONDS:
+                hidden.stuck = True
+                await self._tell("stuck", hidden.name, hidden.real)
+            return
         logger.warning(
-            f"Dead servers: '{hidden.name}' is {done}, hosts {hidden.hosts}, real {hidden.real}"
+            f"Dead servers: '{hidden.name}' {'hidden' if hide else 'back'}, "
+            f"hosts {hidden.hosts}, real {hidden.real}"
         )
-        if done == "hidden":
-            hidden.stage = "hidden"
-        else:
-            self.hidden = None
         # Saved first: a message that fails must not repeat the switching.
+        if hide:
+            kind = "hidden-by-hand" if hidden.by_hand else "hidden"
+            hidden.enter("hidden", now)
+            should_tell, hidden.announced = not hidden.announced, True
+        else:
+            kind, should_tell = "back", hidden.announced or hidden.stuck
+            self.hidden = None
         await self._save()
-        kind = "hidden-by-hand" if done == "hidden" and hidden.by_hand else done
-        await self._tell(kind, hidden.name, hidden.real)
+        if should_tell:
+            await self._tell(kind, hidden.name, hidden.real)
+
+    async def _switch_host(self, hidden: Hidden, uuid: str, hide: bool) -> bool:
+        if not hidden.real:
+            return True
+        try:
+            await self.remnawave.hosts.update_host(
+                UpdateHostRequestDto(uuid=UUID(uuid), is_disabled=hide)
+            )
+        except NotFoundError:
+            logger.warning(f"Dead servers: host {uuid} of '{hidden.name}' no longer exists")
+        except (ApiError, HTTPError) as exception:
+            logger.error(f"Dead servers: host {uuid} of '{hidden.name}' not switched: {exception}")
+            return False
+        return True
 
     async def _tell(self, kind: str, name: str, real: Optional[bool] = None) -> None:
         kwargs: dict[str, Any] = {
@@ -296,3 +353,8 @@ class DeadServers:
             )
         except Exception as exception:
             logger.error(f"Dead servers: could not tell the owner about '{name}': {exception}")
+
+
+def _is_lost(code: str, readings: Readings) -> bool:
+    """Only for servers whose direct address is measured: that is how they are found healthy."""
+    return readings.connected.get(code) is False and code in readings.reachable

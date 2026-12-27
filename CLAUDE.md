@@ -136,7 +136,9 @@ yes before the switch goes on, and again after any change. Tests: `tests/test_ou
 whitelist route fails and the panel has lost all its nodes, both for 30 minutes. With `ACT` on, its hosts (matched by the
 flag in the host name) get `isDisabled` in the panel; without it the owner only gets the message with "trial mode". The
 owner agreed on 2026-12-27 to exactly these limits: one server at a time, none while a second route is down, back after 10
-healthy minutes (node connected and relays reach its direct address), by hand after the second time in a day.
+healthy minutes (node connected and relays reach its direct address), by hand after the second time in a day. A server
+without a measured `<cc>-direct.` address is never hidden. To switch it off, turn `ACT` off first and wait for "back":
+with `ENABLED` off nothing restores a hidden server.
 
 The hosts switched off are written to Redis before the change, and only those are switched on again. If Redis loses the
 state, nothing brings the server back: the alert `ComponoExitNotListed` (argocd, cluster-monitoring) tells a person then.

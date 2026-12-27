@@ -1,3 +1,5 @@
+import time
+
 from dishka.integrations.taskiq import FromDishka, inject
 from redis.asyncio import Redis
 from remnapy import RemnawaveSDK
@@ -19,5 +21,5 @@ async def check_dead_servers_task(
     if not config.enabled:
         return
     page, routes = await read_page(OutageNoticesConfig())
-    readings = None if routes is None else read_metrics(page, routes)
+    readings = None if routes is None else read_metrics(page, routes, time.time())
     await DeadServers(redis_client, remnawave, notification_service, config.act).tick(readings)

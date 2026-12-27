@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
-from remnapy.exceptions import ApiError
+from remnapy.exceptions import ApiError, NotFoundError
 
 from src.services.dead_server import DeadServers, Readings, country_code, read_metrics
 from tests.reminder_fakes import KvRedis
@@ -33,6 +33,7 @@ class World:
         ]
         self.changes: list[tuple[int, bool]] = []
         self.failing: set[int] = set()
+        self.deleted: set[int] = set()
         self.told: list[str] = []
         self.owner_unreachable = False
 
@@ -40,6 +41,8 @@ class World:
         return SimpleNamespace(root=self.hosts)
 
     async def update_host(self, body):
+        if body.uuid.int in self.deleted:
+            raise NotFoundError(404, SimpleNamespace(code="A2", message="gone"))
         if body.uuid.int in self.failing:
             raise ApiError(500, SimpleNamespace(code="A1", message="no"))
         assert body.model_dump(exclude_none=True).keys() == {"uuid", "is_disabled"}
@@ -175,7 +178,7 @@ async def test_a_failed_change_goes_on_the_next_minute():
     await world.minutes(33, down=("NL",))
     assert world.off() == {1, 3} and world.told == []
     world.failing = set()
-    await world.minutes(1, lost=("NL",))
+    await world.minutes(1, down=("NL",))
     assert world.off() == {1, 2, 3} and world.told == ["hidden"]
     world.failing = {1}
     await world.minutes(12)
@@ -212,20 +215,71 @@ async def test_a_server_hidden_for_a_day_is_named_again():
     assert world.told == ["hidden", "still"]
 
 
+@pytest.mark.asyncio
+async def test_a_host_that_fails_or_is_gone_does_not_keep_the_others_off():
+    world = World()
+    await world.minutes(31, down=("NL",))
+    world.failing = {1}
+    await world.minutes(30)
+    assert world.off() == {1, 3}
+    assert world.told == ["hidden", "stuck"]
+    world.failing, world.deleted = set(), {1}
+    await world.minutes(1)
+    assert world.told == ["hidden", "stuck", "back"]
+
+
+@pytest.mark.asyncio
+async def test_a_server_that_recovers_before_it_is_fully_hidden_is_listed_again():
+    world = World()
+    world.failing = {2}
+    await world.minutes(33, down=("NL",))
+    assert 1 in world.off()
+    await world.minutes(1)
+    world.failing = set()
+    await world.minutes(1)
+    assert world.off() == {3} and world.told == []
+
+
+@pytest.mark.asyncio
+async def test_a_server_that_dies_while_it_is_put_back_is_hidden_again():
+    world = World()
+    await world.minutes(31, down=("NL",))
+    world.failing = {2}
+    await world.minutes(12)
+    world.failing = set()
+    await world.minutes(1, down=("NL",))
+    assert world.off() == {1, 2, 3} and world.told == ["hidden"]
+
+
+@pytest.mark.asyncio
+async def test_a_server_nobody_measures_directly_is_never_hidden():
+    world = World()
+    for _ in range(60):
+        world.now += 60
+        await world.tick(Readings({"NL": False, "FI": True}, {"NL": False}, {}, NAMES))
+    assert world.changes == [] and world.told == []
+
+
 def test_readings_from_the_monitor_page():
     page = "\n".join(
         [
+            'compono_subscription_fetch_timestamp_seconds{host="x"} 1.79e+09',
+            'compono_relay_up{relay="core-1"} 1',
+            'compono_relay_up{relay="core-2"} 0',
             'compono_exit_node_connected{address="a",name="LT-Vilnius-Exit-01"} 0',
             'compono_exit_node_connected{address="b",name="LT-Web-Direct"} 1',
             'compono_exit_node_connected{address="c",name="UK-Portsmouth-Exit-01"} 0',
-            'compono_relay_upstream_success_ratio{address="c",relay="core-1",sni="uk-direct.cdn.x",tags="t"} 0.2',
-            'compono_relay_upstream_success_ratio{address="c",relay="core-2",sni="uk-direct.cdn.x",tags="t"} 1',
-            'compono_relay_upstream_success_ratio{address="d",relay="core-2",sni="other",tags="t"} 0',
+            'compono_relay_upstream_success_ratio{relay="core-1",sni="gb-direct.cdn.x"} 0.2',
+            'compono_relay_upstream_success_ratio{relay="core-2",sni="gb-direct.cdn.x"} 1',
+            'compono_relay_upstream_success_ratio{relay="core-1",sni="lt-direct.cdn.x"} 1',
+            'compono_relay_upstream_success_ratio{relay="core-1",sni="other"} 0',
         ]
     )
-    readings = read_metrics(page, {"🇬🇧 United Kingdom · Белый список": False})
+    routes = {"🇬🇧 United Kingdom · Белый список": False}
+    readings = read_metrics(page, routes, 1.79e9 + 60)
     assert readings.routes == {"UK": False}
     assert readings.names == {"UK": "🇬🇧 United Kingdom"}
     assert readings.connected == {"LT": True, "UK": False}
-    assert readings.reachable == {"UK": True}
+    assert readings.reachable == {"UK": False, "LT": True}, "a silent relay does not count"
+    assert read_metrics(page, routes, 1.79e9 + 600) is None, "a frozen page is no reading"
     assert country_code("→ Check Hosts tab") is None
