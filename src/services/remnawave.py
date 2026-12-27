@@ -200,13 +200,23 @@ class RemnawaveService(BaseService):
             user=user,
             uuid=subscription.user_remna_id,
             subscription=subscription,
+            keep_squads=True,
         )
+        await self._add_panel_squad(subscription.user_remna_id, beta_squad)
         await self._restart_hysteria_canary_nodes()
         user.current_subscription = subscription
 
         if already_enrolled:
             return BetaTesterEnrollmentResult.ALREADY_ENROLLED
         return BetaTesterEnrollmentResult.ENROLLED
+
+    async def _add_panel_squad(self, uuid: UUID, squad: UUID) -> None:
+        panel_user = await self.remnawave.users.get_user_by_uuid(uuid)
+        current = [active.uuid for active in panel_user.active_internal_squads]
+        if squad not in current:
+            await self.remnawave.users.update_user(
+                UpdateUserRequestDto(uuid=uuid, active_internal_squads=[*current, squad])
+            )
 
     def _rewrite_sub_url(self, url: str) -> str:
         domain = self.config.remnawave.sub_public_domain
@@ -378,7 +388,9 @@ class RemnawaveService(BaseService):
         squads = (
             {}
             if keep_squads
-            else {"active_internal_squads": await self._with_privileged_squad(user, internal_squads)}
+            else {
+                "active_internal_squads": await self._with_privileged_squad(user, internal_squads)
+            }
         )
 
         updated_user = await self.remnawave.users.update_user(

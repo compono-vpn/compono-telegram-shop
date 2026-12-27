@@ -118,6 +118,10 @@ class TestBetaTesterEnrollment:
         beta_squad = uuid4()
         _configure_beta_squad(svc, beta_squad)
         node = _configure_hysteria_node(svc)
+        old_squad = uuid4()
+        svc.remnawave.users.get_user_by_uuid.return_value = MagicMock(
+            active_internal_squads=[MagicMock(uuid=old_squad)]
+        )
         subscription = make_subscription()
         svc.subscription_service.get_current.return_value = subscription
         svc.subscription_service.update.return_value = subscription
@@ -132,7 +136,7 @@ class TestBetaTesterEnrollment:
         assert beta_squad in subscription.internal_squads
         svc.subscription_service.update.assert_awaited_once_with(subscription)
         update_request = svc.remnawave.users.update_user.call_args.args[0]
-        assert beta_squad in update_request.active_internal_squads
+        assert update_request.active_internal_squads == [old_squad, beta_squad]
         svc.remnawave.nodes.restart_node.assert_awaited_once_with(node.uuid)
         assert user.current_subscription is subscription
 
@@ -143,6 +147,9 @@ class TestBetaTesterEnrollment:
         node = _configure_hysteria_node(svc)
         subscription = make_subscription()
         subscription.internal_squads = [beta_squad]
+        svc.remnawave.users.get_user_by_uuid.return_value = MagicMock(
+            active_internal_squads=[MagicMock(uuid=beta_squad)]
+        )
         svc.subscription_service.get_current.return_value = subscription
         svc.remnawave.users.update_user.return_value = _make_remna_user_response(
             uuid=subscription.user_remna_id
@@ -624,9 +631,7 @@ class TestUpdatedUser:
             plan=make_plan_snapshot(),
         )
 
-        await svc.updated_user(
-            make_user(telegram_id=100), uid, subscription=sub, keep_squads=True
-        )
+        await svc.updated_user(make_user(telegram_id=100), uid, subscription=sub, keep_squads=True)
 
         request = svc.remnawave.users.update_user.call_args.args[0]
         body = request.model_dump(exclude_unset=True, by_alias=True, mode="json")
