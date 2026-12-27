@@ -223,11 +223,7 @@ class PriceNotices:
         if current.name == "bot-last" and await self._has_extended(telegram_id, subscription):
             return None
         if current.name == "bot-first":
-            # Under its own key: billing never releases a reminder that has an answer.
-            await self.billing.claim_user_reminder(telegram_id, KIND, SNAPSHOT_KEY)
-            await self.billing.answer_user_reminder(
-                telegram_id, KIND, SNAPSHOT_KEY, f"P{plan_id}_{until:%Y%m%d}"
-            )
+            await self._save_plan(telegram_id, plan_id, until)
 
         key = f"{CAMPAIGN}/{current.name}"
         if not await self.billing.claim_user_reminder(telegram_id, KIND, key):
@@ -259,11 +255,23 @@ class PriceNotices:
                 return False
         raise TelegramUnreachableError
 
+    async def _saved_plan(self, telegram_id: int) -> str:
+        reminders = await self.billing.list_user_reminders(telegram_id, KIND)
+        return next((r.answer for r in reminders if r.dedup_key == SNAPSHOT_KEY and r.answer), "")
+
+    async def _save_plan(self, telegram_id: int, plan_id: int, until: datetime) -> None:
+        """Under its own key: billing never releases a reminder that has an answer."""
+        if await self._saved_plan(telegram_id):
+            return
+        await self.billing.claim_user_reminder(telegram_id, KIND, SNAPSHOT_KEY)
+        await self.billing.answer_user_reminder(
+            telegram_id, KIND, SNAPSHOT_KEY, f"P{plan_id}_{until:%Y%m%d}"
+        )
+
     async def _has_extended(self, telegram_id: int, subscription: BillingSubscription) -> bool:
         """Compared with what the first round saved: billing lists no website payments."""
         assert subscription.Plan and subscription.ExpireAt
-        reminders = await self.billing.list_user_reminders(telegram_id, KIND)
-        saved = next((r.answer for r in reminders if r.dedup_key == SNAPSHOT_KEY and r.answer), "")
+        saved = await self._saved_plan(telegram_id)
         if not saved:
             first = next(r for r in ROUNDS if r.name == "bot-first")
             return bool(subscription.CreatedAt and subscription.CreatedAt >= first.starts_at)

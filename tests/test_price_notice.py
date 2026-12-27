@@ -267,6 +267,23 @@ async def test_last_message_skips_those_who_extended():
     )
 
 
+async def test_extending_while_the_first_round_is_still_open_counts():
+    world = World()
+    first = world.subscriptions[10]
+
+    def one_fails(user):
+        if user == 20:
+            raise RuntimeError("billing")
+        return first
+
+    world.billing.get_current_subscription.side_effect = one_fails
+    await world.tick(at(1, 13))
+    first.ExpireAt += timedelta(days=30)
+    await world.tick(at(1, 13, 13))
+    await world.tick(at(1, 27))
+    assert [user for user, _ in world.sent] == [10]
+
+
 async def test_trials_and_other_plans_hear_nothing():
     world = World()
     world.subscriptions = {

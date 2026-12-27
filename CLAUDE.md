@@ -138,7 +138,7 @@ changed text needs a new yes): channel January 11 and 25, bot January 13 and 27,
 (`/plans/upcoming-prices`) differ from `TEXT_PRICES`. One message per person and round, one post per round: billing
 reminders, kind `PRICE_NOTICE`, key `2027-02/<round>`; the owner's id holds the channel's claims. The first round saves
 plan and end date as the answer of `2027-02/bot-first-plan` (billing never releases an answered reminder, so not on the
-message's own key); the last one skips whoever has 28 more days or another plan since, or is a customer only since then.
+message's own key); the last one skips whoever has 28 more days or another plan since, or whose subscription was created since then.
 The bot must be a channel admin allowed to post. Once a day the worker logs whether prices and channel are ready
 ("Price notices: next is"). The button opens the list of periods (`gt_purchase_periods`). Remove all of this after
 February 1. Tests: `tests/test_price_notice.py`.
