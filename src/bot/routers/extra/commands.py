@@ -17,7 +17,6 @@ from src.core.utils.formatters import affiliate_link
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.message_payload import MessagePayload
 from src.models.dto import UserDto
-from src.services.loyalty_reward import LoyaltyRewardService
 from src.services.notification import NotificationService
 from src.services.remnawave import RemnawaveService
 from src.services.subscription import SubscriptionService
@@ -46,6 +45,12 @@ LOYALTY_ANNOUNCEMENT = """
 Это наш способ сказать спасибо тем, кто был с нами на старте. Проверьте свою
 подписку в боте: https://t.me/compono_bot
 """.strip()
+
+# Who got the gift was kept only in Redis, which panel restarts erased until 2026-12-27.
+LOYALTY_GIFT_CLOSED = (
+    "Подарок первым пользователям больше не выдаётся: запись о том, кто его уже получил, "
+    "потеряна, и многие получили бы его второй раз."
+)
 
 
 @inject
@@ -202,30 +207,13 @@ async def on_announce_referral_command(
     logger.info(f"{log(user)} Sent referral announcement to '{channel}'")
 
 
-@inject
 @router.message(FilterCommand("grant_loyalty_reward"))
-async def on_grant_loyalty_reward_command(
-    message: Message,
-    user: UserDto,
-    loyalty_reward_service: FromDishka[LoyaltyRewardService],
-) -> None:
+async def on_grant_loyalty_reward_command(message: Message, user: UserDto) -> None:
     if not user.is_privileged:
         return
 
-    args = set((message.text or "").split()[1:])
-    include_trials = "include-trials" in args
-    confirmed = "confirm" in args
-
-    if confirmed:
-        result = await loyalty_reward_service.grant(include_trials=include_trials)
-    else:
-        result = await loyalty_reward_service.preview(include_trials=include_trials)
-
-    await message.answer(result.to_admin_message(dry_run=not confirmed))
-    logger.info(
-        f"{log(user)} Ran loyalty reward command confirmed={confirmed} "
-        f"include_trials={include_trials}"
-    )
+    await message.answer(LOYALTY_GIFT_CLOSED)
+    logger.info(f"{log(user)} Loyalty reward command refused")
 
 
 @router.message(FilterCommand("announce_loyalty"))
