@@ -106,7 +106,7 @@ class OutageDeliveredKey(StorageKey, prefix="outage_delivered"):
 class PriceNoticeLockKey(StorageKey, prefix="price_notice_lock"): ...
 
 
-class PriceNoticeCountsKey(StorageKey, prefix="price_notice_counts"):
+class PriceNoticeReachedKey(StorageKey, prefix="price_notice_reached"):
     """How many people one round of the price notices reached so far."""
 
     round_name: str

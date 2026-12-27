@@ -8,14 +8,18 @@ keep every message to one per person (and one per channel post), also across res
 """
 
 import asyncio
-import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal, Optional
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError, TelegramNetworkError, TelegramRetryAfter
+from aiogram.exceptions import (
+    TelegramAPIError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+    TelegramServerError,
+)
 from aiogram.types import ChatMemberAdministrator, ChatMemberOwner
 from loguru import logger
 from redis.asyncio import Redis
@@ -25,15 +29,14 @@ from src.bot.plan_screen import split_name
 from src.core.config.base import BaseConfig
 from src.core.enums import Locale, SubscriptionStatus
 from src.core.storage.keys import (
-    PriceNoticeCountsKey,
     PriceNoticeDoneKey,
     PriceNoticeLockKey,
+    PriceNoticeReachedKey,
     PriceNoticeReadyKey,
 )
 from src.core.utils.message_payload import MessagePayload
 from src.core.utils.time import MSK
 from src.infrastructure.billing import BillingClient
-from src.infrastructure.billing.client import BillingClientError
 from src.infrastructure.billing.models import BillingSubscription
 from src.models.dto import BaseUserDto
 from src.services.notification import NotificationService
@@ -43,6 +46,7 @@ PRICES_START = datetime(2027, 2, 1, tzinfo=MSK)
 LAST_HOUR = 21
 KIND = "PRICE_NOTICE"
 CAMPAIGN = "2027-02"
+SNAPSHOT_KEY = f"{CAMPAIGN}/bot-first-plan"
 LOCK_SECONDS = 10 * 60
 STATE_TTL_SECONDS = 60 * 24 * 60 * 60
 SEND_PAUSE_SECONDS = 0.05
@@ -163,9 +167,9 @@ class PriceNotices:
                 text=translator.get(f"ntf-price-{current.name}"),
                 disable_web_page_preview=True,
             )
-        except TelegramNetworkError as exception:
+        except (TelegramNetworkError, TelegramServerError) as exception:
             logger.warning(f"Price notice in the channel failed: {exception}")
-            if is_connect_failure(exception):
+            if isinstance(exception, TelegramNetworkError) and is_connect_failure(exception):
                 await self.billing.release_user_reminder(self.owner_id, KIND, key)
                 return
             report = "ntf-price-unsure"
@@ -177,9 +181,10 @@ class PriceNotices:
         await self._tell_owner(report)
 
     async def _write_to_subscribers(self, current: Round, plans: dict[int, str]) -> None:
-        counts_key = PriceNoticeCountsKey(round_name=current.name).pack()
-        raw = await self.redis.get(counts_key)
-        counts: dict[str, int] = json.loads(raw) if raw else {"delivered": 0, "total": 0}
+        reached_key = PriceNoticeReachedKey(round_name=current.name).pack()
+        raw = await self.redis.get(reached_key)
+        reached = int(raw) if raw else 0
+        total = 0
         complete = True
         for telegram_id in await self.billing.active_customer_ids():
             await self.redis.set(PriceNoticeLockKey().pack(), "1", ex=LOCK_SECONDS)
@@ -192,43 +197,46 @@ class PriceNotices:
                 complete = False
                 continue
             if delivered is not None:
-                counts["total"] += 1
-                counts["delivered"] += delivered
-                await self.redis.set(counts_key, json.dumps(counts), ex=STATE_TTL_SECONDS)
+                total += 1
                 await asyncio.sleep(SEND_PAUSE_SECONDS)
+            if delivered:
+                reached += 1
+                await self.redis.set(reached_key, str(reached), ex=STATE_TTL_SECONDS)
         if complete:
             await self._mark(current, "done")
-            logger.info(f"Price notice '{current.name}' is done: {counts}")
+            logger.info(f"Price notice '{current.name}' is done: {reached} of {total}")
             await self._tell_owner(
                 "ntf-price-report",
-                delivered=str(counts["delivered"]),
-                total=str(counts["total"]),
+                delivered=str(reached),
+                total=str(total),
             )
 
     async def _write_to(
         self, telegram_id: int, current: Round, plans: dict[int, str]
     ) -> Optional[bool]:
-        """None when this person gets nothing in this round."""
+        """None when this round is not for this person, False when nobody knows it arrived."""
         subscription = await self.billing.get_current_subscription(telegram_id)
         if not _is_paid_plan(subscription, plans):
             return None
         assert subscription and subscription.Plan and subscription.ExpireAt
         plan_id, until = subscription.Plan.id, subscription.ExpireAt
-        if current.name == "bot-last" and await self._has_extended(telegram_id, plan_id, until):
+        if current.name == "bot-last" and await self._has_extended(telegram_id, subscription):
             return None
+        if current.name == "bot-first":
+            # Under its own key: billing never releases a reminder that has an answer.
+            await self.billing.claim_user_reminder(telegram_id, KIND, SNAPSHOT_KEY)
+            await self.billing.answer_user_reminder(
+                telegram_id, KIND, SNAPSHOT_KEY, f"P{plan_id}_{until:%Y%m%d}"
+            )
 
         key = f"{CAMPAIGN}/{current.name}"
         if not await self.billing.claim_user_reminder(telegram_id, KIND, key):
-            return None
+            return False
         payload = _payload(current, plans[plan_id], until)
         user = BaseUserDto(telegram_id=telegram_id, name=str(telegram_id), language=Locale.RU)
         try:
-            if current.name == "bot-first":
-                await self.billing.answer_user_reminder(
-                    telegram_id, KIND, key, f"P{plan_id}_{until:%Y%m%d}"
-                )
             return await self._send(user, payload)
-        except (TelegramUnreachableError, BillingClientError):
+        except TelegramUnreachableError:
             await self.billing.release_user_reminder(telegram_id, KIND, key)
             raise
 
@@ -251,18 +259,17 @@ class PriceNotices:
                 return False
         raise TelegramUnreachableError
 
-    async def _has_extended(self, telegram_id: int, plan_id: int, until: datetime) -> bool:
-        """Compared with what the first message saved: billing lists no website payments."""
+    async def _has_extended(self, telegram_id: int, subscription: BillingSubscription) -> bool:
+        """Compared with what the first round saved: billing lists no website payments."""
+        assert subscription.Plan and subscription.ExpireAt
         reminders = await self.billing.list_user_reminders(telegram_id, KIND)
-        saved = next(
-            (r.answer for r in reminders if r.dedup_key == f"{CAMPAIGN}/bot-first" and r.answer),
-            None,
-        )
-        if saved is None:
-            return False
-        saved_plan, _, saved_until = saved.removeprefix("P").partition("_")
-        before = date.fromisoformat(saved_until)
-        return int(saved_plan) != plan_id or (until.date() - before).days >= EXTENDED_DAYS
+        saved = next((r.answer for r in reminders if r.dedup_key == SNAPSHOT_KEY and r.answer), "")
+        if not saved:
+            first = next(r for r in ROUNDS if r.name == "bot-first")
+            return bool(subscription.CreatedAt and subscription.CreatedAt >= first.starts_at)
+        plan_id, _, until = saved.removeprefix("P").partition("_")
+        grown = subscription.ExpireAt.date() - date.fromisoformat(until)
+        return int(plan_id) != subscription.Plan.id or grown.days >= EXTENDED_DAYS
 
     async def _plans_with_text_prices(self) -> Optional[dict[int, str]]:
         """Plan id -> name, or None when billing's prices are not the ones in the texts."""
@@ -306,9 +313,9 @@ class PriceNotices:
         upcoming = next((r for r in ROUNDS if r.starts_at > now), None)
         if upcoming is None or await self.redis.get(key):
             return
+        await self.redis.set(key, "1", ex=int(timedelta(days=1).total_seconds()))
         prices = await self._plans_with_text_prices() is not None
         channel = await self._can_post()
-        await self.redis.set(key, "1", ex=int(timedelta(days=1).total_seconds()))
         logger.info(
             f"Price notices: next is '{upcoming.name}' at {upcoming.starts_at:%d.%m %H:%M}, "
             f"prices match: {prices}, may post in {self.channel}: {channel}"

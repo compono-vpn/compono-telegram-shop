@@ -200,8 +200,11 @@ class SubscriptionService(BaseService):
     def find_matching_plan(
         plan_snapshot: PlanSnapshotDto, plans: list[PlanDto]
     ) -> Optional[PlanDto]:
+        """The same plan, even if it changed since the purchase: billing sells the current one."""
+        same = [plan for plan in plans if plan.id == plan_snapshot.id]
         return next(
-            (plan for plan in plans if SubscriptionService.plan_match(plan_snapshot, plan)), None
+            (plan for plan in same if SubscriptionService.plan_match(plan_snapshot, plan)),
+            same[0] if same else None,
         )
 
     @staticmethod

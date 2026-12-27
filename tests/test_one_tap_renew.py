@@ -136,6 +136,17 @@ class TestOnSubscriptionStart:
         dm.switch_to.assert_awaited_once_with(state=Subscription.DURATION)
         assert dm.dialog_data["purchase_type"] == PurchaseType.RENEW
 
+    async def test_a_plan_changed_since_the_purchase_can_still_be_renewed(self):
+        changed = _billing_plan(2)
+        changed.InternalSquads = ["6f1c1f4e-3c1b-4b52-9a55-0f1f2c3d4e5f"]
+        dm, billing, ntf, exp, channel, redis_client = _start_setup([changed])
+        raw_fn = unwrap_inject(on_subscription_start)
+
+        await raw_fn({CHOOSE_PERIOD_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
+
+        dm.switch_to.assert_awaited_once_with(state=Subscription.DURATION)
+        ntf.notify_user.assert_not_awaited()
+
     async def test_renew_without_matching_plan_stays_on_menu_and_says_why(self):
         dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(7)])
         raw_fn = unwrap_inject(on_subscription_start)

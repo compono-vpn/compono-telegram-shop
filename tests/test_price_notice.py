@@ -12,6 +12,7 @@ from aiogram.exceptions import (
     TelegramForbiddenError,
     TelegramNetworkError,
     TelegramRetryAfter,
+    TelegramServerError,
 )
 from aiogram.types import ChatMemberAdministrator
 from aiohttp import ClientConnectorError
@@ -70,7 +71,7 @@ class World:
         self.billing.list_plans.side_effect = self._plans
         self.billing.list_upcoming_prices.side_effect = self._upcoming
         self.billing.claim_user_reminder.side_effect = self._claim
-        self.billing.release_user_reminder.side_effect = lambda *key: self.claims.pop(key)
+        self.billing.release_user_reminder.side_effect = self._release
         self.billing.answer_user_reminder.side_effect = self._answer
         self.billing.list_user_reminders.side_effect = lambda user, kind: [
             BillingUserReminder(telegram_id=u, kind=k, dedup_key=d, answer=a)
@@ -120,6 +121,13 @@ class World:
         if key in self.claims:
             return False
         self.claims[key] = None
+        return True
+
+    def _release(self, *key) -> bool:
+        """Like billing: a reminder with an answer stays."""
+        if self.claims.get(key, "") is not None:
+            return False
+        del self.claims[key]
         return True
 
     def _answer(self, user, kind, key, answer) -> bool:
@@ -248,7 +256,8 @@ async def test_last_message_skips_those_who_extended():
     world.subscriptions[10].ExpireAt += timedelta(days=30)
     world.subscriptions[20].ExpireAt += timedelta(days=3)
     world.subscriptions[30].Plan.id = 3
-    world.subscriptions[50] = world.subscription(1, at(3, 1))
+    world.subscriptions[50] = world.subscription(1, at(3, 1), CreatedAt=at(1, 1))
+    world.subscriptions[60] = world.subscription(1, at(3, 1), CreatedAt=at(1, 20))
     await world.day(1, 27)
     assert [user for user, _ in world.sent] == [20, 40, 50]
     assert world.sent[1][1] == (
@@ -319,6 +328,29 @@ async def test_no_answer_is_never_sent_twice():
     assert not world.posts and "не подтвердил" in world.owner[-1]
     await world.day(1, 13)
     assert [user for user, _ in world.sent] == [20]
+
+
+async def test_a_server_error_may_have_posted_so_it_is_not_repeated():
+    world = World()
+    world.errors = {0: [TelegramServerError(MagicMock(), "Bad Gateway")]}
+    await world.day(1, 11)
+    assert not world.posts and "не подтвердил" in world.owner[-1]
+
+
+async def test_the_report_counts_people_nobody_knows_about():
+    world = World()
+
+    def lost_answer(*key):
+        world.billing.claim_user_reminder.side_effect = world._claim
+        world._claim(*key)
+        raise RuntimeError("timeout")
+
+    world.subscriptions = {20: world.subscriptions[20], 30: world.subscription(3, at(3, 1))}
+    world.billing.get_current_subscription.side_effect = world.subscriptions.get
+    world.billing.claim_user_reminder.side_effect = lost_answer
+    await world.day(1, 27)
+    assert [user for user, _ in world.sent] == [30]
+    assert "1 из 2" in world.owner[-1]
 
 
 async def test_waits_when_told_to_slow_down_and_counts_refusals(no_waiting):
