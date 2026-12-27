@@ -130,6 +130,18 @@ Recipients: billing's `SUBSCRIBED` audience. The bot's namespace must be allowed
 `cluster-baseline`). The owner agreed to the mechanism; the texts `ntf-outage-down` and `ntf-outage-up` need the owner's
 yes before the switch goes on, and again after any change. Tests: `tests/test_outage_notice.py`.
 
+## Price notices (COM-225, 2026-12-27): `APP_PRICE_NOTICES_ENABLED`, off by default
+
+`src/services/price_notice.py`, run every 5 minutes. Four rounds the owner approved with their texts (`ntf-price-*`;
+changed text needs a new yes): channel January 11 and 25, bot January 13 and 27, 2027, at 12:00 Moscow, continued until
+21:00 after a failure. The texts name prices, so nothing is sent while billing's current and upcoming prices
+(`/plans/upcoming-prices`) differ from `TEXT_PRICES`. One message per person and round, one post per round: billing
+reminders, kind `PRICE_NOTICE`, key `2027-02/<round>`; the owner's id holds the channel's claims. The first message saves
+plan and end date as the reminder's answer; the last one skips whoever has 28 more days or another plan since.
+The bot must be a channel admin allowed to post. Once a day the worker logs whether prices and channel are ready
+("Price notices: next is"). The button opens the list of periods (`gt_purchase_periods`). Remove all of this after
+February 1. Tests: `tests/test_price_notice.py`.
+
 ## TV pairing (COM-202, needs compono-api `feat/tv-pairing` deployed first)
 
 The Android TV app shows a QR code for `t.me/compono_bot?start=tv-<CODE>` (8 Crockford base32

@@ -30,6 +30,7 @@ from .models import (
     BillingSubscription,
     BillingTGProxy,
     BillingTransaction,
+    BillingUpcomingPrice,
     BillingUser,
     BillingUserReminder,
 )
@@ -173,6 +174,11 @@ class BillingClient:
     async def list_plans(self) -> list[BillingPlan]:
         data = await self._get("/plans")
         return [BillingPlan.model_validate(p) for p in (data or [])]
+
+    async def list_upcoming_prices(self) -> list[BillingUpcomingPrice]:
+        """Price changes that have not started yet."""
+        data = await self._direct_request("GET", "/plans/upcoming-prices")
+        return [BillingUpcomingPrice.model_validate(p) for p in (data or [])]
 
     async def get_plan(self, plan_id: int) -> Optional[BillingPlan]:
         data = await self._get(f"/plans/{plan_id}")

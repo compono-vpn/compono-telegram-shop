@@ -75,6 +75,7 @@ CURRENT_DURATION_KEY = "selected_duration"
 CURRENT_METHOD_KEY = "selected_payment_method"
 CRYPTO_ASSET_KEY = "selected_crypto_asset"
 ONE_TAP_RENEW_KEY = "one_tap_renew"
+CHOOSE_PERIOD_KEY = "choose_period"
 # A crypto payment page closes after an hour, but billing keeps the payment open longer for money
 # that is already on its way.
 CRYPTO_PAGE_REUSE = timedelta(minutes=45)
@@ -484,7 +485,9 @@ async def on_subscription_start(
 ) -> None:
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
 
-    if not (start_data or {}).get(ONE_TAP_RENEW_KEY) or not user.current_subscription:
+    choose_period = bool((start_data or {}).get(CHOOSE_PERIOD_KEY))
+    one_tap = bool((start_data or {}).get(ONE_TAP_RENEW_KEY))
+    if not (choose_period or one_tap) or not user.current_subscription:
         return
 
     billing_plans = await billing.get_available_plans(user.telegram_id)
@@ -500,12 +503,15 @@ async def on_subscription_start(
         )
         return
 
-    logger.info(f"{log(user)} One-tap renew of plan '{plan.id}' for '{snapshot.duration}' days")
+    logger.info(
+        f"{log(user)} One-tap renew of plan '{plan.id}' "
+        f"for {'a period to choose' if choose_period else f'{snapshot.duration} days'}"
+    )
     DialogDataAdapter(dialog_manager).save(plan)
     dialog_manager.dialog_data["purchase_type"] = PurchaseType.RENEW
     dialog_manager.dialog_data["only_single_plan"] = True
 
-    if not any(duration.days == snapshot.duration for duration in plan.durations):
+    if choose_period or not any(duration.days == snapshot.duration for duration in plan.durations):
         await dialog_manager.switch_to(state=Subscription.DURATION)
         return
 

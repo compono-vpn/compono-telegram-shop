@@ -15,6 +15,7 @@ from src.core.constants import (
     GOTO_PREFIX,
     OUTAGE_NOTICE_PREFIX,
     PAYMENT_NUDGE_PREFIX,
+    PURCHASE_PERIODS,
     PURCHASE_PREFIX,
     RECOVERY_OFFER_PREFIX,
     REPOSITORY,
@@ -103,6 +104,17 @@ def get_renew_keyboard() -> InlineKeyboardMarkup:
         InlineKeyboardButton(
             text="btn-goto-subscription-renew",
             callback_data=f"{GOTO_PREFIX}{PURCHASE_PREFIX}{PurchaseType.RENEW}",
+        ),
+    )
+    return builder.as_markup()
+
+
+def get_price_notice_keyboard() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.row(
+        InlineKeyboardButton(
+            text="btn-price-notice-renew",
+            callback_data=f"{GOTO_PREFIX}{PURCHASE_PREFIX}{PURCHASE_PERIODS}",
         ),
     )
     return builder.as_markup()

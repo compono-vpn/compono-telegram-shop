@@ -6,6 +6,7 @@ responses so the Python bot can consume them.
 """
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,6 +30,16 @@ class BillingPlanDuration(BaseModel):
     PlanID: int = 0
     Days: int = 0
     Prices: list[BillingPlanPrice] = Field(default_factory=list)
+
+
+class BillingUpcomingPrice(BaseModel):
+    """Maps domain.PlanPriceChange from billing API (lowercase JSON keys)."""
+
+    plan_id: int
+    days: int
+    currency: str
+    price: Decimal
+    starts_at: datetime
 
 
 class BillingPlan(BaseModel):

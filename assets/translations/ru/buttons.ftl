@@ -190,6 +190,7 @@ btn-goto-subscription = 💳 Купить подписку
 btn-goto-promocode = 🎟 Активировать промокод
 btn-goto-invite = 👥 Пригласить
 btn-goto-subscription-renew = 🔄 Продлить подписку
+btn-price-notice-renew = Продлить по сегодняшней цене
 btn-goto-user-profile = 👤 Перейти к пользователю
 
 

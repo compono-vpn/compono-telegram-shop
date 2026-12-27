@@ -103,6 +103,26 @@ class OutageDeliveredKey(StorageKey, prefix="outage_delivered"):
     kind: str
 
 
+class PriceNoticeLockKey(StorageKey, prefix="price_notice_lock"): ...
+
+
+class PriceNoticeCountsKey(StorageKey, prefix="price_notice_counts"):
+    """How many people one round of the price notices reached so far."""
+
+    round_name: str
+
+
+class PriceNoticeDoneKey(StorageKey, prefix="price_notice_done"):
+    """A finished round, or one the owner was already told about ("late", "blocked")."""
+
+    round_name: str
+    what: str
+
+
+class PriceNoticeReadyKey(StorageKey, prefix="price_notice_ready"):
+    """The daily readiness check of the price notices."""
+
+
 class PendingPaymentNudgesKey(StorageKey, prefix="pending_payment_nudge"): ...
 
 

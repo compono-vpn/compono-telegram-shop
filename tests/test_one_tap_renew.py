@@ -4,9 +4,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram_dialog import ShowMode, StartMode
 
+from src.bot.keyboards import get_price_notice_keyboard
 from src.bot.routers.extra.goto import on_goto
 from src.bot.routers.subscription import handlers
-from src.bot.routers.subscription.handlers import ONE_TAP_RENEW_KEY, on_subscription_start
+from src.bot.routers.subscription.handlers import (
+    CHOOSE_PERIOD_KEY,
+    ONE_TAP_RENEW_KEY,
+    on_subscription_start,
+)
 from src.bot.states import Subscription
 from src.core.constants import GOTO_PREFIX, PURCHASE_PREFIX, USER_KEY
 from src.core.enums import PurchaseType
@@ -63,6 +68,14 @@ class TestGotoRenew:
             show_mode=ShowMode.DELETE_AND_SEND,
         )
 
+    async def test_price_notice_button_asks_for_the_period(self):
+        callback, dm, bg, user = _goto_setup(PurchaseType.RENEW)
+        callback.data = get_price_notice_keyboard().inline_keyboard[0][0].callback_data
+
+        await on_goto(callback, dm, user)
+
+        assert bg.start.await_args.kwargs["data"] == {CHOOSE_PERIOD_KEY: True}
+
     async def test_new_purchase_opens_subscription_menu_without_flag(self):
         callback, dm, bg, user = _goto_setup(PurchaseType.NEW)
 
@@ -111,6 +124,17 @@ class TestOnSubscriptionStart:
 
         select.assert_not_awaited()
         dm.switch_to.assert_awaited_once_with(state=Subscription.DURATION)
+
+    async def test_choosing_a_period_shows_the_list_even_when_the_same_one_exists(self):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(2)])
+        raw_fn = unwrap_inject(on_subscription_start)
+
+        with patch.object(handlers, "_select_duration", new=AsyncMock()) as select:
+            await raw_fn({CHOOSE_PERIOD_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
+
+        select.assert_not_awaited()
+        dm.switch_to.assert_awaited_once_with(state=Subscription.DURATION)
+        assert dm.dialog_data["purchase_type"] == PurchaseType.RENEW
 
     async def test_renew_without_matching_plan_stays_on_menu_and_says_why(self):
         dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(7)])
