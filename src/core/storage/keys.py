@@ -89,6 +89,13 @@ class OutageStateKey(StorageKey, prefix="outage_state"):
 class OutageLockKey(StorageKey, prefix="outage_lock"): ...
 
 
+class DeadServerStateKey(StorageKey, prefix="dead_server_state"):
+    """Which servers are dead since when, and the one that was taken out of the list."""
+
+
+class DeadServerLockKey(StorageKey, prefix="dead_server_lock"): ...
+
+
 class OutageDecisionKey(StorageKey, prefix="outage_decision"):
     """The owner's tap on one notice; the first tap counts."""
 

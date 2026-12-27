@@ -1,5 +1,6 @@
 from . import (
     cancel_survey,
+    dead_server,
     expiry_notifications,
     funnel_report,
     notifications,
@@ -16,6 +17,7 @@ from . import (
 
 __all__ = [
     "cancel_survey",
+    "dead_server",
     "expiry_notifications",
     "funnel_report",
     "notifications",

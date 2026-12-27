@@ -130,6 +130,18 @@ Recipients: billing's `SUBSCRIBED` audience. The bot's namespace must be allowed
 `cluster-baseline`). The owner agreed to the mechanism; the texts `ntf-outage-down` and `ntf-outage-up` need the owner's
 yes before the switch goes on, and again after any change. Tests: `tests/test_outage_notice.py`.
 
+## Dead servers (COM-231, 2026-12-27): `APP_DEAD_SERVERS_ENABLED` and `APP_DEAD_SERVERS_ACT`, off by default
+
+`src/services/dead_server.py`, run every minute, reads the same node monitor page. A country's server is dead when its
+whitelist route fails and the panel has lost all its nodes, both for 30 minutes. With `ACT` on, its hosts (matched by the
+flag in the host name) get `isDisabled` in the panel; without it the owner only gets the message with "trial mode". The
+owner agreed on 2026-12-27 to exactly these limits: one server at a time, none while a second route is down, back after 10
+healthy minutes (node connected and relays reach its direct address), by hand after the second time in a day.
+
+The hosts switched off are written to Redis before the change, and only those are switched on again. If Redis loses the
+state, nothing brings the server back: the alert `ComponoExitNotListed` (argocd, cluster-monitoring) tells a person then.
+Tests: `tests/test_dead_server.py`.
+
 ## Price notices (COM-225, 2026-12-27): `APP_PRICE_NOTICES_ENABLED`, off by default
 
 `src/services/price_notice.py`, run every 5 minutes. Four rounds the owner approved with their texts (`ntf-price-*`;

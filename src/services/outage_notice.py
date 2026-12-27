@@ -102,7 +102,8 @@ def parse_servers(
     return servers or None
 
 
-async def read_servers(config: OutageNoticesConfig) -> Optional[dict[str, bool]]:
+async def read_page(config: OutageNoticesConfig) -> tuple[str, Optional[dict[str, bool]]]:
+    """The node monitor's page and the servers on it, None when it cannot be trusted."""
     try:
         async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
             response = await client.get(config.metrics_url)
@@ -110,10 +111,14 @@ async def read_servers(config: OutageNoticesConfig) -> Optional[dict[str, bool]]
         servers = parse_servers(response.text, config.server_filter, config.subscription_host)
         if servers is None:
             logger.warning("Outage notices: the node monitor cannot see the servers right now")
-        return servers
+        return response.text, servers
     except (httpx.HTTPError, ValueError) as exception:
         logger.warning(f"Outage notices: the node monitor did not answer: {exception}")
-        return None
+        return "", None
+
+
+async def read_servers(config: OutageNoticesConfig) -> Optional[dict[str, bool]]:
+    return (await read_page(config))[1]
 
 
 class OutageNotices:
