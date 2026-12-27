@@ -32,6 +32,14 @@ class BillingPlanDuration(BaseModel):
     Prices: list[BillingPlanPrice] = Field(default_factory=list)
 
 
+class BillingServerGraceEnding(BaseModel):
+    """Somebody whose plan opens fewer servers from ends_at on."""
+
+    telegram_id: int
+    plan_id: int
+    ends_at: datetime
+
+
 class BillingUpcomingPrice(BaseModel):
     """Maps domain.PlanPriceChange from billing API (lowercase JSON keys)."""
 

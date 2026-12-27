@@ -25,6 +25,7 @@ TIMEZONE: Final[timezone] = timezone.utc
 REMNASHOP_PREFIX: Final[str] = "rs_"
 PURCHASE_PREFIX: Final[str] = "purchase_"
 PURCHASE_PERIODS: Final[str] = "periods"
+PURCHASE_PLANS: Final[str] = "plans"
 GOTO_PREFIX: Final[str] = "gt_"
 ENCRYPTED_PREFIX: Final[str] = "enc_"
 REFERRAL_PREFIX: Final[str] = "ref_"

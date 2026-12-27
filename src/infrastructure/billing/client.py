@@ -25,6 +25,7 @@ from .models import (
     BillingPromocode,
     BillingReferral,
     BillingReferralReward,
+    BillingServerGraceEnding,
     BillingSettings,
     BillingStatistics,
     BillingSubscription,
@@ -179,6 +180,11 @@ class BillingClient:
         """Price changes that have not started yet."""
         data = await self._direct_request("GET", "/plans/upcoming-prices")
         return [BillingUpcomingPrice.model_validate(p) for p in (data or [])]
+
+    async def list_ending_server_grace(self, days: int) -> list[BillingServerGraceEnding]:
+        """Bot customers who lose servers within so many days while still subscribed."""
+        data = await self._direct_request("GET", "/server-grace/ending", params={"days": days})
+        return [BillingServerGraceEnding.model_validate(e) for e in (data or [])]
 
     async def get_plan(self, plan_id: int) -> Optional[BillingPlan]:
         data = await self._get(f"/plans/{plan_id}")

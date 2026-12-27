@@ -76,6 +76,7 @@ CURRENT_METHOD_KEY = "selected_payment_method"
 CRYPTO_ASSET_KEY = "selected_crypto_asset"
 ONE_TAP_RENEW_KEY = "one_tap_renew"
 CHOOSE_PERIOD_KEY = "choose_period"
+SHOW_PLANS_KEY = "show_plans"
 # A crypto payment page closes after an hour, but billing keeps the payment open longer for money
 # that is already on its way.
 CRYPTO_PAGE_REUSE = timedelta(minutes=45)
@@ -484,6 +485,11 @@ async def on_subscription_start(
     redis_client: FromDishka[Redis],
 ) -> None:
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
+
+    if (start_data or {}).get(SHOW_PLANS_KEY) and user.current_subscription:
+        dialog_manager.dialog_data["purchase_type"] = PurchaseType.CHANGE
+        await dialog_manager.switch_to(state=Subscription.PLANS)
+        return
 
     choose_period = bool((start_data or {}).get(CHOOSE_PERIOD_KEY))
     one_tap = bool((start_data or {}).get(ONE_TAP_RENEW_KEY))

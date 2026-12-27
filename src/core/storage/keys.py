@@ -119,6 +119,9 @@ class PriceNoticeDoneKey(StorageKey, prefix="price_notice_done"):
     what: str
 
 
+class ServerNoticeLockKey(StorageKey, prefix="server_notice_lock"): ...
+
+
 class PriceNoticeReadyKey(StorageKey, prefix="price_notice_ready"):
     """The daily readiness check of the price notices."""
 

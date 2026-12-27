@@ -4,9 +4,13 @@ from aiogram.types import CallbackQuery
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from loguru import logger
 
-from src.bot.routers.subscription.handlers import CHOOSE_PERIOD_KEY, ONE_TAP_RENEW_KEY
+from src.bot.routers.subscription.handlers import (
+    CHOOSE_PERIOD_KEY,
+    ONE_TAP_RENEW_KEY,
+    SHOW_PLANS_KEY,
+)
 from src.bot.states import DashboardUser, Subscription, state_from_string
-from src.core.constants import GOTO_PREFIX, PURCHASE_PERIODS, PURCHASE_PREFIX
+from src.core.constants import GOTO_PREFIX, PURCHASE_PERIODS, PURCHASE_PLANS, PURCHASE_PREFIX
 from src.core.enums import PurchaseType
 from src.core.utils.formatters import format_user_log as log
 from src.models.dto import UserDto
@@ -27,6 +31,7 @@ async def on_goto(callback: CallbackQuery, dialog_manager: DialogManager, user: 
         start_data = {
             f"{PURCHASE_PREFIX}{PurchaseType.RENEW}": {ONE_TAP_RENEW_KEY: True},
             f"{PURCHASE_PREFIX}{PURCHASE_PERIODS}": {CHOOSE_PERIOD_KEY: True},
+            f"{PURCHASE_PREFIX}{PURCHASE_PLANS}": {SHOW_PLANS_KEY: True},
         }.get(data)
         await dialog_manager.bg(
             user_id=user.telegram_id,

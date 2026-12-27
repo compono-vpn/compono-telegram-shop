@@ -4,12 +4,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram_dialog import ShowMode, StartMode
 
-from src.bot.keyboards import get_price_notice_keyboard
+from src.bot.keyboards import get_price_notice_keyboard, get_server_notice_keyboard
 from src.bot.routers.extra.goto import on_goto
 from src.bot.routers.subscription import handlers
 from src.bot.routers.subscription.handlers import (
     CHOOSE_PERIOD_KEY,
     ONE_TAP_RENEW_KEY,
+    SHOW_PLANS_KEY,
     on_subscription_start,
 )
 from src.bot.states import Subscription
@@ -75,6 +76,14 @@ class TestGotoRenew:
         await on_goto(callback, dm, user)
 
         assert bg.start.await_args.kwargs["data"] == {CHOOSE_PERIOD_KEY: True}
+
+    async def test_server_notice_button_asks_for_the_plans(self):
+        callback, dm, bg, user = _goto_setup(PurchaseType.RENEW)
+        callback.data = get_server_notice_keyboard().inline_keyboard[0][0].callback_data
+
+        await on_goto(callback, dm, user)
+
+        assert bg.start.await_args.kwargs["data"] == {SHOW_PLANS_KEY: True}
 
     async def test_new_purchase_opens_subscription_menu_without_flag(self):
         callback, dm, bg, user = _goto_setup(PurchaseType.NEW)
@@ -156,6 +165,15 @@ class TestOnSubscriptionStart:
         dm.switch_to.assert_not_awaited()
         payload = ntf.notify_user.call_args.kwargs["payload"]
         assert payload.i18n_key == "ntf-subscription-renew-plan-unavailable"
+
+    async def test_show_plans_opens_the_plans_as_a_change(self):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(2)])
+        raw_fn = unwrap_inject(on_subscription_start)
+
+        await raw_fn({SHOW_PLANS_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
+
+        dm.switch_to.assert_awaited_once_with(state=Subscription.PLANS)
+        assert dm.dialog_data["purchase_type"] == PurchaseType.CHANGE
 
     async def test_plain_start_leaves_menu_untouched(self):
         dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(2)])
