@@ -620,3 +620,17 @@ class TestReportConnectedActivityLines:
     async def test_latest_seen_line_stays_but_is_labelled_as_not_history(self):
         text = await self._text()
         assert "Last seen on VPN that day: 6" in text
+
+    async def test_nothing_is_built_or_sent_when_admin_notifications_are_off(self):
+        config = MagicMock()
+        config.bot.admin_notifications = False
+        billing = _make_billing(BillingFunnelStats(new_users=10, used_trial=4, bought_sub=2))
+        notification_service = AsyncMock()
+
+        await send_daily_funnel_report(
+            config, billing, _make_api_client(ConnectedStats(connected=6)), notification_service
+        )
+
+        billing.get_funnel_stats.assert_not_awaited()
+        notification_service.bot.send_message.assert_not_awaited()
+        notification_service.error_notify.assert_not_awaited()

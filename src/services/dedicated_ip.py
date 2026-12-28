@@ -124,6 +124,9 @@ async def send_ip_task(
     username: Optional[str] = None,
     subscription_id: Optional[int] = None,
 ) -> bool:
+    if not config.bot.admin_notifications:
+        logger.info(f"Admin notifications are off, skipping the IP task of '{telegram_id}'")
+        return True
     text = support_task_text(
         title=title,
         summary=summary,
