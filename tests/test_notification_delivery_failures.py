@@ -6,6 +6,7 @@ import pytest
 from aiogram.exceptions import TelegramForbiddenError
 from aiogram.methods import SendMessage
 
+from src.core.enums import SystemNotificationType
 from src.core.utils.message_payload import MessagePayload
 from src.services.notification import NotificationService
 from src.services.remnawave import RemnawaveService
@@ -114,3 +115,37 @@ async def test_reminder_is_queued_again_when_telegram_is_unreachable():
     assert pending[member] >= before + NOT_CONNECTED_RETRY_DELAY
     assert notify.notify_user.await_count == 2
     redis.setex.assert_awaited_once()
+
+
+def _admin_service(enabled: bool) -> SimpleNamespace:
+    service = SimpleNamespace(
+        config=SimpleNamespace(
+            bot=SimpleNamespace(dev_id=1, admin_notifications=enabled),
+            build=SimpleNamespace(data={}),
+        ),
+        user_service=SimpleNamespace(
+            get=AsyncMock(return_value=make_user()),
+            get_by_role=AsyncMock(return_value=[make_user()]),
+        ),
+        settings_service=SimpleNamespace(is_notification_enabled=AsyncMock(return_value=True)),
+        _send_message=AsyncMock(return_value=object()),
+    )
+    service.notify_super_dev = lambda payload: NotificationService.notify_super_dev(service, payload)
+    return service
+
+
+@pytest.mark.parametrize('enabled', [True, False])
+async def test_admin_notifications_switch_covers_every_admin_message(enabled):
+    service = _admin_service(enabled)
+    payload = MessagePayload(i18n_key='test')
+    await NotificationService.system_notify(service, payload, SystemNotificationType.SUBSCRIPTION)
+    await NotificationService.notify_super_dev(service, payload)
+    await NotificationService.error_notify(service, 'traceback', MessagePayload(i18n_key='test', i18n_kwargs={}))
+    await NotificationService.remnashop_notify(service)
+    assert service._send_message.await_count == (4 if enabled else 0)
+
+
+async def test_customers_still_get_messages_when_admin_notifications_are_off():
+    service = _admin_service(False)
+    await NotificationService.notify_user(service, make_user(), MessagePayload(i18n_key='test'))
+    service._send_message.assert_awaited_once()

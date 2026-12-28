@@ -101,6 +101,10 @@ class NotificationService(BaseService):
         payload: MessagePayload,
         ntf_type: SystemNotificationType,
     ) -> list[bool]:
+        if not self.config.bot.admin_notifications:
+            logger.info(f"Admin notifications are off, skipping '{payload.i18n_key}'")
+            return []
+
         devs = await self.user_service.get_by_role(role=UserRole.DEV)
 
         if not devs:
@@ -123,6 +127,10 @@ class NotificationService(BaseService):
         return cast(list[bool], results)
 
     async def notify_super_dev(self, payload: MessagePayload) -> bool:
+        if not self.config.bot.admin_notifications:
+            logger.info(f"Admin notifications are off, skipping '{payload.i18n_key}'")
+            return False
+
         dev = await self.user_service.get(telegram_id=self.config.bot.dev_id)
 
         if not dev:
@@ -135,6 +143,10 @@ class NotificationService(BaseService):
         return bool(await self._send_message(user=dev, payload=payload))
 
     async def remnashop_notify(self) -> bool:
+        if not self.config.bot.admin_notifications:
+            logger.info("Admin notifications are off, skipping 'ntf-remnashop-info'")
+            return False
+
         dev = await self.user_service.get(self.config.bot.dev_id) or self._get_temp_dev()
         payload = MessagePayload(
             i18n_key="ntf-remnashop-info",

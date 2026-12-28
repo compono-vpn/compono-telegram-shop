@@ -23,6 +23,7 @@ class BotConfig(BaseConfig, env_prefix="BOT_"):
     drop_pending_updates: bool = False
     setup_commands: bool = True
     use_banners: bool = True
+    admin_notifications: bool = True
 
     @property
     def channel_chat_id(self) -> Optional[str]:
