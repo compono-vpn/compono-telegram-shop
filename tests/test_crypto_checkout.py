@@ -262,10 +262,11 @@ class TestNotices:
         assert targets[-1] == "https://t.me/compono_support"
         assert payload.auto_delete_after is None
 
-    async def test_needs_review_carries_only_the_price(self):
+    @pytest.mark.parametrize("outcome", ["needs_review", "late"])
+    async def test_a_payment_for_a_person_carries_only_the_price(self, outcome):
         message = {
             "telegram_id": 777, "type": "crypto_payment", "payment_id": "p1",
-            "outcome": "needs_review", "expected": "4.99",
+            "outcome": outcome, "expected": "4.99",
         }  # fmt: skip
         notify = await _deliver(message, make_user(telegram_id=777))
         payload = notify.await_args.kwargs["payload"]
@@ -284,6 +285,13 @@ class TestNotices:
         broken = TelegramNetworkError(method=MagicMock(), message="timeout")
         with pytest.raises(TelegramNetworkError):
             await _deliver({**NOTICE, "outcome": "expired"}, make_user(), broken)
+
+    async def test_an_expired_notice_does_not_promise_that_late_money_counts(self):
+        notify = await _deliver({**NOTICE, "outcome": "expired"}, make_user(telegram_id=777))
+        payload = notify.await_args.kwargs["payload"]
+        text = _hub().get(payload.i18n_key, **payload.i18n_kwargs)
+        assert "зачтётся" not in text
+        assert "вручную" in text
 
     def test_an_underpaid_notice_without_a_page_has_no_dead_button(self):
         keyboard = get_crypto_payment_keyboard("underpaid", "")

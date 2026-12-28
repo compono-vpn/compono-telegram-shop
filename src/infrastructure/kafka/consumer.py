@@ -24,7 +24,7 @@ from src.services.notification import NotificationService
 from src.services.source_survey import offer_source_survey
 from src.services.user import UserService
 
-CRYPTO_OUTCOMES = frozenset({"underpaid", "expired", "expired_underpaid", "needs_review"})
+CRYPTO_OUTCOMES = frozenset({"underpaid", "expired", "expired_underpaid", "late", "needs_review"})
 
 
 def _format_plan_i18n_kwargs(i18n_kwargs: dict) -> None:
