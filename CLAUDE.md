@@ -34,7 +34,7 @@ buttons in the plan's colour. Tests: `tests/test_plans_prices.py`.
 method list, priced in USD. `APP_BOT_CRYPTO_ASSETS` lists the coins by id from `src/core/crypto_assets.py` (default
 `usdc-sol`; anything but USDC and USDT is dropped). One coin goes straight to the confirm screen, several open the coin
 choice. The bot never decides that a crypto payment is paid: billing does, and sends the usual success redirect. Its
-`crypto_payment` messages (underpaid, expired, expired_underpaid, needs_review) become the `ntf-crypto-*` texts, whose
+`crypto_payment` messages (underpaid, expired, expired_underpaid, late, needs_review) become the `ntf-crypto-*` texts, whose
 wording the owner approves. A crypto payment gets no nudge, no 30% offer and no cancel survey, because a transfer can be
 on its way while billing still shows PENDING. Its page is reused for 45 minutes only. Tests: `tests/test_crypto_checkout.py`.
 
