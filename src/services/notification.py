@@ -164,6 +164,10 @@ class NotificationService(BaseService):
         payload: MessagePayload,
         error_id: Optional[Union[str, int]] = str(uuid.uuid4()),
     ) -> None:
+        if not self.config.bot.admin_notifications:
+            logger.error(f"Admin notifications are off, error '{error_id}': {traceback_str}")
+            return
+
         file_data = BufferedInputFile(
             file=traceback_str.encode(),
             filename=f"error_{error_id}.txt",

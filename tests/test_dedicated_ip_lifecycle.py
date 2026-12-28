@@ -101,3 +101,18 @@ class TestRepeatPayment:
         text = bot.send_message.await_args.kwargs["text"]
         assert "verify 7" in text and f"add 7 {DedicatedIpCountry.SE.value}" in text
         assert "@anna" in text
+
+
+async def test_ip_task_stays_silent_when_admin_notifications_are_off():
+    from src.services import dedicated_ip
+
+    config = MagicMock()
+    config.bot.admin_notifications = False
+    bot = AsyncMock()
+    with patch.object(dedicated_ip, "post_ops_event", AsyncMock()) as ops:
+        sent = await dedicated_ip.send_ip_task(
+            bot, config, title="t", summary="s", telegram_id=42, command="c", country=None
+        )
+    assert sent
+    bot.send_message.assert_not_awaited()
+    ops.assert_not_awaited()

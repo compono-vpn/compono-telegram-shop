@@ -137,6 +137,10 @@ async def send_daily_funnel_report(
     On failure to reach either internal API, routes the failure through the
     standard error-notification pipeline instead of dropping it silently.
     """
+    if not config.bot.admin_notifications:
+        logger.info("Admin notifications are off, skipping the daily funnel report")
+        return
+
     try:
         text = await _build_funnel_report_text(billing, api_client, now)
     except Exception as exception:
