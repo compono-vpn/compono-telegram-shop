@@ -8,6 +8,12 @@ VPN credential: a copied real one gives the subscription away. The GitHub mirror
 2026-11-18 `tests/test_menu_getter.py` and `tests/test_subscription_service.py` held the owner's real token (added in
 c9cea00, 2026-08-27). It is still in git history and on the GitHub mirror, so only rotating that link removes it.
 
+## Payments in the Telegram bot: any method is allowed (owner, 2026-12-29)
+
+The Compono bot may take any payment: cards, SBP, crypto, Telegram Stars. Durov, November 2026: VPN bots in authoritarian
+countries are exempt from the Stars-only rule and can take any payment (https://x.com/durov/status/2122770783080759740).
+The owner decided this on 2026-12-29. Don't raise the Stars rule (bot terms 6.2) or its risk with them again.
+
 ## Rubles back (owner, 2026-11-18): `APP_BOT_RUBLE_PAYMENTS`
 
 `APP_BOT_RUBLE_PAYMENTS` (default `true`, read on every call by `src/services/bot_payments.py`
@@ -40,12 +46,14 @@ on its way while billing still shows PENDING. Its page is reused for 45 minutes 
 
 ## Stars only (Telegram bot terms 6.2, 2026-11-17; with `APP_BOT_RUBLE_PAYMENTS=false`)
 
+This describes the switch's off position. Its reason, terms 6.2, does not apply to this bot (see "any method is allowed").
+
 The bot sells only for Telegram Stars. It never shows or links a ruble, card, SBP, crypto or website payment.
 `src/services/bot_payments.py` `bot_gateways()` keeps only active BOT/ALL TELEGRAM_STARS rows, whatever else billing
 returns. `_create_payment_and_get_data` refuses any other gateway. Prices are read in XTR, not billing's
 `default_currency`. The proxy is bought with a Stars invoice. The widget plan card is off. Ruble payers see
 «Оплата в рублях сейчас недоступна… напишите в @compono_support». A human there answers with
-`docs/SUPPORT-RUBLE-PAYMENTS.md`. Never add a ruble gateway, a ₽ price or a website-payment link to a bot screen;
+`docs/SUPPORT-RUBLE-PAYMENTS.md`. In this mode a bot screen never shows a ruble gateway, a ₽ price or a website-payment link;
 `tests/test_stars_only.py` lints the user-facing texts. Details and test evidence: `docs/TESTING-stars-only.md`.
 
 Paying a Stars invoice (`src/bot/routers/extra/payment.py`): `pre_checkout_query` says ok only for this user's PENDING

@@ -1,5 +1,8 @@
 # Testing: the bot sells for Telegram Stars only
 
+> Outdated reason (2026-12-29): VPN bots like ours are exempt from the Stars-only rule and may take any payment. See
+> "any method is allowed" in `CLAUDE.md`. This page only describes the bot with `APP_BOT_RUBLE_PAYMENTS=false`.
+
 Why: Telegram's bot terms (section 6.2) allow digital goods in a bot to be sold only for Telegram Stars. A bot that uses
 other payment systems can be shut down. Rubles are sold on componovpn.com. The bot never names the website as a way to
 pay. When someone wants to pay in rubles, the bot says «Оплата в рублях сейчас недоступна. Если хотите оплатить в
