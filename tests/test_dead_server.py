@@ -247,6 +247,21 @@ async def test_a_server_that_recovers_before_it_is_fully_hidden_is_listed_again(
 
 
 @pytest.mark.asyncio
+async def test_a_hiding_that_turns_around_twice_counts_as_one():
+    world = World()
+    world.failing = {2}
+    await world.minutes(33, down=("NL",))
+    await world.minutes(1)
+    world.failing = set()
+    await world.minutes(1, down=("NL",))
+    assert world.off() == {1, 2, 3}
+    await world.minutes(12)
+    assert world.told == ["hidden", "back"]
+    await world.minutes(31, down=("NL",))
+    assert world.told == ["hidden", "back", "hidden-by-hand"]
+
+
+@pytest.mark.asyncio
 async def test_a_stuck_hiding_that_turns_around_ends_with_a_message():
     world = World()
     world.failing = {2}
