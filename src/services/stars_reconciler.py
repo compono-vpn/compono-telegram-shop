@@ -1,6 +1,8 @@
 """Compare Telegram's Stars ledger with billing and settle what the payment handler could not."""
 
+import asyncio
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from html import escape
@@ -8,7 +10,8 @@ from typing import Any, Optional
 from uuid import UUID
 
 from aiogram import Bot
-from aiogram.types import StarTransaction, TransactionPartnerUser
+from aiogram.exceptions import TelegramRetryAfter
+from aiogram.types import StarTransaction, StarTransactions, TransactionPartnerUser
 from loguru import logger
 from redis.asyncio import Redis
 
@@ -26,6 +29,8 @@ from src.services.user import UserService
 
 PAGE_SIZE = 100
 MAX_PAGES = 200
+MAX_WAITS = 2
+MAX_WAIT_SECONDS = 60
 MIN_AGE = timedelta(minutes=5)
 WINDOW = timedelta(days=6)
 ALERT_TTL_SECONDS = 24 * 3600
@@ -59,6 +64,8 @@ class StarsReconciler:
     notification_service: NotificationService
     redis_client: Redis
     now: datetime = field(default_factory=datetime_now)
+    sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep
+    waits_left: int = MAX_WAITS
 
     async def run(self) -> None:
         since = max(await self._started_at(), self.now - WINDOW)
@@ -82,23 +89,36 @@ class StarsReconciler:
         value = await self.redis_client.get(SINCE_KEY)
         return datetime.fromisoformat(value.decode() if isinstance(value, bytes) else value)
 
+    async def _page(self, page: int) -> StarTransactions:
+        while True:
+            try:
+                return await self.bot.get_star_transactions(
+                    offset=page * PAGE_SIZE, limit=PAGE_SIZE
+                )
+            except TelegramRetryAfter as exception:
+                if not self.waits_left or exception.retry_after > MAX_WAIT_SECONDS:
+                    raise
+                self.waits_left -= 1
+                logger.warning(f"Telegram is busy, the Stars ledger waits: {exception}")
+                await self.sleep(exception.retry_after)
+
     async def _ledger(self) -> dict[UUID, list[Charge]]:
-        incoming: list[tuple[UUID, Charge]] = []
+        incoming: dict[str, tuple[UUID, Charge]] = {}
         refunds: dict[str, datetime] = {}
         for page in range(MAX_PAGES):
-            result = await self.bot.get_star_transactions(offset=page * PAGE_SIZE, limit=PAGE_SIZE)
+            result = await self._page(page)
             for item in result.transactions:
                 if item.receiver is not None:
                     refunds[item.id] = item.date
                 elif (charge := _invoice_charge(item)) is not None:
-                    incoming.append(charge)
+                    incoming[item.id] = charge
             if len(result.transactions) < PAGE_SIZE:
                 break
         else:
             raise RuntimeError(f"The Stars ledger is longer than {MAX_PAGES * PAGE_SIZE} rows")
 
         ledger: dict[UUID, list[Charge]] = defaultdict(list)
-        for payment_id, charge in incoming:
+        for payment_id, charge in incoming.values():
             charge.refunded_at = refunds.get(charge.charge_id)
             ledger[payment_id].append(charge)
         for charges in ledger.values():
