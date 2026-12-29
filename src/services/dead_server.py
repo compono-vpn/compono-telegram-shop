@@ -247,7 +247,6 @@ class DeadServers:
             stage_since=now,
             reminded_at=now,
         )
-        self.history.append((code, now, self.act))
         # Written down before the first change, so that a crash cannot leave a host off for good.
         await self._save()
         await self._switch(self.hidden, now)
@@ -268,9 +267,6 @@ class DeadServers:
         is_lost = _is_lost(hidden.code, readings) and not readings.routes.get(hidden.code)
         if hidden.stage == "hiding" and not is_lost:
             hidden.enter("restoring", now)
-            if not hidden.announced:
-                # It never left the list completely, so it does not count for the second time.
-                self.history = [entry for entry in self.history if entry[1] != hidden.since]
         elif hidden.stage == "restoring" and is_lost:
             hidden.enter("hiding", now)
         if hidden.stage != "hidden":
@@ -327,6 +323,9 @@ class DeadServers:
             hidden.stuck = False
             hidden.enter("hidden", now)
             should_tell, hidden.announced = not hidden.announced, True
+            if should_tell:
+                # Counted only now: a server that never left the list completely was not hidden.
+                self.history.append((hidden.code, hidden.since, hidden.real))
         else:
             kind, should_tell = "back", hidden.announced or hidden.stuck
             self.hidden = None
