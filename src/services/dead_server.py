@@ -216,6 +216,9 @@ class DeadServers:
         self.dead_since = {code: self.dead_since.get(code, now) for code in sorted(dead)}
         self.warned = [code for code in self.warned if code in dead]
 
+        if self.hidden and self.act and not self.hidden.real:
+            # Found in trial mode, so nothing was switched off yet.
+            self.hidden = None
         if self.hidden:
             await self._follow(self.hidden, readings, now)
         for code, since in self.dead_since.items():
