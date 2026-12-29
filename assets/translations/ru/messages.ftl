@@ -1,4 +1,4 @@
-# Telegram bot terms 6.2: the bot sells only for Telegram Stars and never names the website as a
+# With APP_BOT_RUBLE_PAYMENTS=false the bot sells only for Telegram Stars and never names the website as a
 # way to pay. People who want to pay in rubles are sent to @compono_support, a human answers there.
 msg-ruble-payments-note = <i>Оплата в рублях сейчас недоступна. Если хотите оплатить в рублях — напишите в @compono_support.</i>
 

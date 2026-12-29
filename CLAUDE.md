@@ -10,9 +10,9 @@ c9cea00, 2026-08-27). It is still in git history and on the GitHub mirror, so on
 
 ## Payments in the Telegram bot: any method is allowed (owner, 2026-12-29)
 
-The Compono bot may take any payment: cards, SBP, crypto, Telegram Stars. Durov, November 2026: VPN bots in authoritarian
-countries are exempt from the Stars-only rule and can take any payment (https://x.com/durov/status/2122770783080759740).
-The owner decided this on 2026-12-29. Don't raise the Stars rule (bot terms 6.2) or its risk with them again.
+The Compono bot may take any payment: cards, SBP, crypto, Telegram Stars. Per the owner, citing Durov's post of November
+2026 (https://x.com/durov/status/2122770783080759740): VPN bots in authoritarian countries are exempt from the
+Stars-only rule and can take any payment. Settled by the owner on 2026-12-29; don't ask about it again.
 
 ## Rubles back (owner, 2026-11-18): `APP_BOT_RUBLE_PAYMENTS`
 

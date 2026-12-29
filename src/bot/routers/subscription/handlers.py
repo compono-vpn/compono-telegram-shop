@@ -215,7 +215,6 @@ async def _create_payment_and_get_data(
 
     gt_str = gateway_value(gateway_type)
     if not is_bot_payment_gateway(gt_str):
-        # Telegram bot terms 6.2: the bot sells only for Stars, whatever billing offers.
         logger.error(
             f"{log(user)} Refused to create a '{gt_str}' payment: the bot sells for Stars only"
         )

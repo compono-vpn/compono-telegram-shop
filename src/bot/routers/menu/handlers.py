@@ -149,8 +149,7 @@ async def on_start_command(
     channel_incentive_service: FromDishka[ChannelIncentiveService],
     notification_service: FromDishka[NotificationService],
 ) -> None:
-    # A legacy /start web_<token> deep link just opens the main menu. The bot sells only for
-    # Telegram Stars (bot terms 6.2) and never names the website as a way to pay.
+    # A legacy /start web_<token> deep link just opens the main menu.
     if message.text and len(message.text.split()) > 1:
         param = message.text.split()[1]
         if param in {"proxy", "source-channel_proxy"}:
