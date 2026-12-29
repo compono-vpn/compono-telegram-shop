@@ -127,6 +127,15 @@ async def test_trial_mode_tells_of_a_second_time_in_a_day_only_once():
 
 
 @pytest.mark.asyncio
+async def test_a_server_found_dead_in_trial_mode_is_hidden_once_the_trial_ends():
+    world = World(act=False)
+    await world.minutes(40, down=("NL",))
+    world.act = True
+    await world.minutes(1, down=("NL",))
+    assert world.off() == {1, 2, 3} and world.told == ["hidden", "hidden"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("lost", [(), ("FI",)])
 async def test_one_check_alone_hides_nothing(lost):
     world = World()
