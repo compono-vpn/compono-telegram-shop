@@ -272,7 +272,7 @@ class DeadServers:
         if hidden.stage != "hidden":
             await self._switch(hidden, now)
             return
-        if hidden.by_hand and await self._is_listed_again(hidden):
+        if hidden.by_hand and await self._is_listed_again(hidden, is_lost):
             self.hidden = None
             return
         # The route of a hidden server is not measured: the monitor reads the customers' list.
@@ -294,9 +294,10 @@ class DeadServers:
             hidden.reminded_at = now
             await self._tell("still", hidden.name, hidden.real)
 
-    async def _is_listed_again(self, hidden: Hidden) -> bool:
+    async def _is_listed_again(self, hidden: Hidden, is_lost: bool) -> bool:
         if not hidden.real:
-            return True
+            # It never left the list: forgotten while still dead, it would be "hidden" every minute.
+            return not is_lost
         try:
             hosts = (await self.remnawave.hosts.get_all_hosts()).root
         except (ApiError, HTTPError) as exception:
