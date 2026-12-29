@@ -115,6 +115,18 @@ async def test_trial_mode_changes_nothing():
 
 
 @pytest.mark.asyncio
+async def test_trial_mode_tells_of_a_second_time_in_a_day_only_once():
+    world = World(act=False)
+    await world.minutes(40, down=("NL",))
+    await world.minutes(20)
+    await world.minutes(40, down=("NL",))
+    assert world.told == ["hidden", "back", "hidden-by-hand"]
+    await world.minutes(1)
+    await world.minutes(31, down=("FI",))
+    assert world.told[-1] == "hidden", "the watch goes on once the server works again"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("lost", [(), ("FI",)])
 async def test_one_check_alone_hides_nothing(lost):
     world = World()
