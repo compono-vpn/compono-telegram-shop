@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from aiogram.exceptions import TelegramRetryAfter
+from aiogram.methods import GetStarTransactions
 from aiogram.types import StarTransaction, StarTransactions, TransactionPartnerUser, User
 
 from src.core.enums import UserRole
@@ -255,3 +257,50 @@ async def test_undelivered_alert_is_sent_on_the_next_run():
         await r.run()
     await r.run()
     assert r.notification_service.error_notify.await_count == 3
+
+
+def _busy(seconds: int) -> TelegramRetryAfter:
+    return TelegramRetryAfter(method=GetStarTransactions(), message="slow", retry_after=seconds)
+
+
+def _answers(r, *answers) -> AsyncMock:
+    r.bot.get_star_transactions.side_effect = [
+        answer if isinstance(answer, Exception) else StarTransactions(transactions=answer)
+        for answer in answers
+    ]
+    r.sleep = AsyncMock()
+    return r.sleep
+
+
+async def test_busy_telegram_is_asked_again_after_the_wait_it_names():
+    r = _reconciler([], "PENDING")
+    sleep = _answers(r, _busy(8), [paid()])
+    await r.run()
+    sleep.assert_awaited_once_with(8)
+    r.billing.handle_free_payment.assert_awaited_once()
+
+
+async def test_telegram_that_stays_busy_is_still_reported():
+    r = _reconciler([], "PENDING")
+    sleep = _answers(r, *[_busy(8)] * 4)
+    with pytest.raises(TelegramRetryAfter):
+        await r.run()
+    assert sleep.await_count == 2
+    r.billing.handle_free_payment.assert_not_awaited()
+
+
+async def test_long_wait_is_reported_at_once():
+    r = _reconciler([], "PENDING")
+    sleep = _answers(r, _busy(3600))
+    with pytest.raises(TelegramRetryAfter):
+        await r.run()
+    sleep.assert_not_awaited()
+
+
+async def test_charge_seen_on_two_pages_is_not_refunded_as_a_second_one(monkeypatch):
+    monkeypatch.setattr(stars_reconciler, "PAGE_SIZE", 1)
+    r = _reconciler([], "PENDING")
+    _answers(r, [paid()], _busy(8), [paid()], [])
+    await r.run()
+    assert _refunded(r) == []
+    r.billing.handle_free_payment.assert_awaited_once()
