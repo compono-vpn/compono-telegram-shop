@@ -304,14 +304,10 @@ async def test_renewal_from_the_expiry_notice_goes_to_stars(shop: ShopE2E) -> No
         },
         RENEW,
     )
-    since = await send(shop, callback_update("gt_purchase_RENEW", notice))
-    sub = await wait_screen(shop, since, RENEW)
-    show("renew sub", sub)
-    durations = await tap(shop, sub, "Продлить")
-    show("renew durations", durations)
-    assert_stars_only(durations)
     before = len(shop.tg.invoices)
-    confirm = await tap(shop, durations, "1 месяц")
+    since = await send(shop, callback_update("gt_purchase_RENEW", notice))
+    confirm = await wait_screen(shop, since, RENEW)
+    show("renew checkout", confirm)
     invoice = stars_checkout(shop, confirm, before)
     assert invoice["prices"][0]["amount"] == 119
     created = shop.billing.created[-1]
