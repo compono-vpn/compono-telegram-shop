@@ -35,6 +35,8 @@ MIN_AGE = timedelta(minutes=5)
 WINDOW = timedelta(days=6)
 ALERT_TTL_SECONDS = 24 * 3600
 GRANT_WINDOW = timedelta(hours=1)
+BUSY_LIMIT = timedelta(hours=1)
+CHECKED_KEY = "stars_reconcile_checked"
 SINCE_KEY = "stars_reconcile_since"
 ALERT_KEY = "stars_reconcile_alert:{charge_id}"
 
@@ -69,8 +71,16 @@ class StarsReconciler:
 
     async def run(self) -> None:
         since = max(await self._started_at(), self.now - WINDOW)
+        try:
+            ledger = await self._ledger()
+        except TelegramRetryAfter as exception:
+            if await self._unchecked_for() >= BUSY_LIMIT:
+                raise
+            logger.warning(f"Telegram stays busy, the next run reads the ledger: {exception}")
+            return
+        await self.redis_client.set(CHECKED_KEY, self.now.isoformat())
         failed: list[tuple[UUID, Charge]] = []
-        for payment_id, charges in (await self._ledger()).items():
+        for payment_id, charges in ledger.items():
             newest = max(charge.refunded_at or charge.date for charge in charges)
             if newest < since or self.now - newest < MIN_AGE:
                 continue
@@ -85,8 +95,14 @@ class StarsReconciler:
 
     async def _started_at(self) -> datetime:
         """Charges older than the first run were settled by hand, so they are never touched."""
-        await self.redis_client.set(SINCE_KEY, self.now.isoformat(), nx=True)
-        value = await self.redis_client.get(SINCE_KEY)
+        return await self._remembered(SINCE_KEY)
+
+    async def _unchecked_for(self) -> timedelta:
+        return self.now - await self._remembered(CHECKED_KEY)
+
+    async def _remembered(self, key: str) -> datetime:
+        await self.redis_client.set(key, self.now.isoformat(), nx=True)
+        value = await self.redis_client.get(key)
         return datetime.fromisoformat(value.decode() if isinstance(value, bytes) else value)
 
     async def _page(self, page: int) -> StarTransactions:

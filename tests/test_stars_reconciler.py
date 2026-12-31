@@ -12,7 +12,7 @@ from aiogram.types import StarTransaction, StarTransactions, TransactionPartnerU
 from src.core.enums import UserRole
 from src.services import stars_reconciler
 from src.services.stars_charges import CHARGE_KEY
-from src.services.stars_reconciler import SINCE_KEY, StarsReconciler
+from src.services.stars_reconciler import CHECKED_KEY, SINCE_KEY, StarsReconciler
 from tests.conftest import make_user
 
 UID = 555
@@ -280,21 +280,37 @@ async def test_busy_telegram_is_asked_again_after_the_wait_it_names():
     r.billing.handle_free_payment.assert_awaited_once()
 
 
-async def test_telegram_that_stays_busy_is_still_reported():
-    r = _reconciler([], "PENDING")
-    sleep = _answers(r, *[_busy(8)] * 4)
-    with pytest.raises(TelegramRetryAfter):
-        await r.run()
-    assert sleep.await_count == 2
+@pytest.mark.parametrize("answers", [[_busy(8)] * 3, [_busy(3600)]])
+async def test_busy_telegram_leaves_the_work_to_the_next_run(answers):
+    r = _reconciler([paid()], "PENDING")
+    r.sleep = AsyncMock()
+    r.redis_client.data[CHECKED_KEY] = (NOW - timedelta(minutes=50)).isoformat()
+    r.bot.get_star_transactions.side_effect = answers
+    await r.run()
     r.billing.handle_free_payment.assert_not_awaited()
+    assert r.redis_client.data[CHECKED_KEY] == (NOW - timedelta(minutes=50)).isoformat()
 
 
-async def test_long_wait_is_reported_at_once():
-    r = _reconciler([], "PENDING")
-    sleep = _answers(r, _busy(3600))
+async def test_telegram_busy_for_an_hour_is_reported():
+    r = _reconciler([paid()], "PENDING")
+    r.redis_client.data[CHECKED_KEY] = (NOW - timedelta(minutes=60)).isoformat()
+    r.bot.get_star_transactions.side_effect = [_busy(3600)]
     with pytest.raises(TelegramRetryAfter):
         await r.run()
-    sleep.assert_not_awaited()
+
+
+async def test_busy_telegram_with_no_earlier_check_starts_the_hour():
+    r = _reconciler([paid()], "PENDING")
+    r.bot.get_star_transactions.side_effect = [_busy(3600)]
+    await r.run()
+    assert r.redis_client.data[CHECKED_KEY] == NOW.isoformat()
+
+
+async def test_read_ledger_restarts_the_hour():
+    r = _reconciler([paid()], "COMPLETED")
+    r.redis_client.data[CHECKED_KEY] = (NOW - timedelta(hours=3)).isoformat()
+    await r.run()
+    assert r.redis_client.data[CHECKED_KEY] == NOW.isoformat()
 
 
 async def test_charge_seen_on_two_pages_is_not_refunded_as_a_second_one(monkeypatch):
