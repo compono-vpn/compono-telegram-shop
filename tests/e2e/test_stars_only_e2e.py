@@ -248,7 +248,7 @@ async def test_plans_durations_and_checkout_are_stars_only(shop: ShopE2E) -> Non
     show("durations", durations)
     assert_stars_only(durations)
     labels = [b.get("text", "") for b in buttons(durations)]
-    for price in ("1 месяц — 119 ★", "3 месяца — 319 ★", "6 месяцев — 579 ★", "1 год — 999 ★"):
+    for price in ("1 месяц · 119 ★", "3 месяца · 319 ★", "6 месяцев · 579 ★", "1 год · 999 ★"):
         assert any(price in label for label in labels), (price, labels)
 
     before = len(shop.tg.invoices)
