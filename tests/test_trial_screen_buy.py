@@ -27,4 +27,4 @@ def test_label_is_short_and_in_russian():
         storage=FileStorage(path=Path("assets/translations") / "{locale}"),
     )
 
-    assert hub.get_translator_by_locale("ru").get("btn-trial-buy") == "💳 Купить подписку"
+    assert hub.get_translator_by_locale("ru").get("btn-trial-buy") == "Купить подписку"

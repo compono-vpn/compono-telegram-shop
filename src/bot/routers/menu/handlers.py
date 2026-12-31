@@ -9,10 +9,15 @@ from fluentogram import TranslatorRunner
 from loguru import logger
 
 from src.bot.keyboards import CALLBACK_CHANNEL_CONFIRM, CALLBACK_RULES_ACCEPT, get_channel_keyboard
+from src.bot.routers.subscription.handlers import (
+    CHOOSE_PERIOD_KEY,
+    FROM_MENU_KEY,
+    MONTH_OFFER_KEY,
+    SHOW_PLANS_KEY,
+)
 from src.bot.states import Dashboard, MainMenu, Subscription
 from src.core.constants import USER_KEY
 from src.core.enums import MediaType
-from src.core.i18n.translator import get_translated_kwargs
 from src.core.metrics import TV_PAIR_TOTAL
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.message_payload import MessagePayload
@@ -271,32 +276,6 @@ async def on_device_delete(
 
 
 @inject
-async def show_reason(
-    callback: CallbackQuery,
-    widget: Button,
-    dialog_manager: DialogManager,
-    i18n: FromDishka[TranslatorRunner],
-) -> None:
-    user: UserDto = dialog_manager.middleware_data[USER_KEY]
-    subscription = user.current_subscription
-
-    if subscription:
-        kwargs = {
-            "status": subscription.get_status,
-            "is_trial": subscription.is_trial,
-            "traffic_strategy": subscription.traffic_limit_strategy,
-            "reset_time": subscription.get_expire_time,
-        }
-    else:
-        kwargs = {"status": False}
-
-    await callback.answer(
-        text=i18n.get("ntf-connect-not-available", **get_translated_kwargs(i18n, kwargs)),
-        show_alert=True,
-    )
-
-
-@inject
 async def on_show_qr(
     callback: CallbackQuery,
     widget: Button,
@@ -408,3 +387,23 @@ async def on_subscription_open(
                 f"{log(user)} Subscription card failed, opening the menu"
             )
     await dialog_manager.start(Subscription.MAIN)
+
+
+async def on_month_offer(
+    callback: CallbackQuery, widget: Button, dialog_manager: DialogManager
+) -> None:
+    await dialog_manager.start(Subscription.MAIN, data={FROM_MENU_KEY: True, MONTH_OFFER_KEY: True})
+
+
+async def on_menu_plans(
+    callback: CallbackQuery, widget: Button, dialog_manager: DialogManager
+) -> None:
+    await dialog_manager.start(Subscription.MAIN, data={FROM_MENU_KEY: True, SHOW_PLANS_KEY: True})
+
+
+async def on_menu_renew(
+    callback: CallbackQuery, widget: Button, dialog_manager: DialogManager
+) -> None:
+    await dialog_manager.start(
+        Subscription.MAIN, data={FROM_MENU_KEY: True, CHOOSE_PERIOD_KEY: True}
+    )

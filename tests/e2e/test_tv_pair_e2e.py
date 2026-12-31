@@ -455,4 +455,4 @@ async def test_plain_start_still_opens_main_menu(env) -> None:
     update["update_id"] = n
     since = await send(shop, update)
     menu = (await wait_screens(shop, PAID_ID, since))[-1]
-    assert any("Подписк" in b.get("text", "") for b in buttons(menu))
+    assert any("Поддержка" in b.get("text", "") for b in buttons(menu))

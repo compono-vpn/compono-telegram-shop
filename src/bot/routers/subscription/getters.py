@@ -9,13 +9,19 @@ from dishka.integrations.aiogram_dialog import inject
 from fluentogram import TranslatorRunner
 from loguru import logger
 
+from src.bot.banner_card import Card
 from src.bot.plan_screen import (
+    MONTH_DAYS,
     DurationRow,
     PlanRow,
-    duration_text,
-    plan_style,
-    plans_text,
+    duration_card,
+    format_devices,
+    format_traffic,
+    period_phrase,
+    plans_card,
+    price_text,
     saving_percent,
+    split_name,
 )
 from src.bot.proxy_view import (
     await_entitlement,
@@ -23,6 +29,7 @@ from src.bot.proxy_view import (
     primary_desktop_url,
     primary_phone_url,
 )
+from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
 from src.core.crypto_assets import CRYPTO_ASSETS_BY_ID
 from src.core.enums import PaymentGatewayType, PromocodeRewardType, PurchaseType
@@ -57,6 +64,8 @@ from src.services.subscription import SubscriptionService
 from src.services.trial_activation import get_monthly_trial_plan
 
 from .checkout_experiments import build_checkout_context
+
+FROM_MENU_KEY = "from_menu"
 
 
 async def _await_billing_subscription(
@@ -100,9 +109,6 @@ async def subscription_getter(
         "is_not_unlimited": not is_unlimited,
         "is_ultra": is_ultra_user(user),
     }
-
-
-MONTH_DAYS = 30
 
 
 def _month_duration_days(plan: PlanDto) -> int | None:
@@ -157,14 +163,15 @@ async def plans_getter(
             "id": plan.id,
             "name": plan.name,
             "label": row.button(),
-            "style": plan_style(plan.id, getattr(plan, "tag", None)),
         }
         for plan, row in zip(plans, rows)
     ]
+    saw_screen(user, "plans")
 
     return {
         "plans": formatted_plans,
-        "plans_text": plans_text(rows),
+        "card": plans_card(rows),
+        "from_menu": bool(dialog_manager.dialog_data.get(FROM_MENU_KEY)),
     }
 
 
@@ -246,12 +253,12 @@ async def duration_getter(
         days=None,
         currency=default_currency,
     )
+    saw_screen(user, "duration")
 
     return {
-        "duration_text": duration_text(
+        "card": duration_card(
             header_row, max((int(d["discount_percent"] or 0) for d in durations), default=0)
         ),
-        "style": plan_style(plan.id, getattr(plan, "tag", None)),
         "plan": plan.name,
         "description": plan.description or False,
         "type": plan.type,
@@ -324,12 +331,18 @@ async def payment_method_getter(
                 "price": pricing.final_amount,
                 "currency": gateway.currency.symbol,
                 "has_discount": int(pricing.discount_percent > 0),
+                "label": f"{i18n.get('gateway-name', gateway_type=gateway.type)} · "
+                f"{price_text(pricing.final_amount, gateway.currency.value)}",
+                "price_text": price_text(pricing.final_amount, gateway.currency.value),
+                "discount_percent": int(pricing.discount_percent or 0),
             }
         )
 
     key, kw = i18n_format_days(duration.days)
+    saw_screen(user, "payment_method")
 
     return {
+        "card": _choice_card(plan, duration.days, payment_methods),
         "plan": plan.name,
         "description": plan.description or False,
         "type": plan.type,
@@ -342,6 +355,20 @@ async def payment_method_getter(
         "only_single_duration": only_single_duration,
         "stars_only": int(not ruble_payments_enabled()),
     }
+
+
+def _plan_title(plan: PlanDto, days: int) -> str:
+    return f"{split_name(plan.name)[1]} {period_phrase(days)}"
+
+
+def _choice_card(plan: PlanDto, days: int, methods: list[dict[str, Any]]) -> Card:
+    title = _plan_title(plan, days)
+    limits = f"{format_traffic(plan.traffic_limit)}, {format_devices(plan.device_limit)}"
+    if not methods:
+        return Card("", title, limits)
+    discount = methods[0]["discount_percent"]
+    label = f"{title}, скидка {discount}%" if discount else title
+    return Card(label, methods[0]["price_text"], limits)
 
 
 async def crypto_asset_getter(
@@ -360,6 +387,7 @@ async def confirm_getter(
     dialog_manager: DialogManager,
     i18n: FromDishka[TranslatorRunner],
     billing: FromDishka[BillingClient],
+    user: UserDto | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
     adapter = DialogDataAdapter(dialog_manager)
@@ -402,8 +430,20 @@ async def confirm_getter(
     is_webapp = bool(
         is_plaidly and result_url and urlparse(result_url).hostname == "checkout.plaidly.io"
     )
+    price = price_text(pricing.final_amount, payment_gateway.currency.value)
+    title = _plan_title(plan, duration.days)
+    discount = int(pricing.discount_percent or 0)
+    how = i18n.get("payment-by", gateway_type=payment_gateway.type)
+    if user:
+        saw_screen(user, "confirm")
 
     return {
+        "card": Card(
+            "Бесплатно" if is_free else how,
+            price,
+            f"{title}, скидка {discount}%" if discount else title,
+        ),
+        "price_text": price,
         "purchase_type": purchase_type,
         "plan": plan.name,
         "description": plan.description or False,

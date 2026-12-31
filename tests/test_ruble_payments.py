@@ -215,14 +215,9 @@ class TestTexts:
     def test_payment_method_and_confirm_texts_have_no_ruble_note(self):
         i18n = _hub()
         assert "недоступна" not in i18n.get(
-            "msg-subscription-payment-method",
-            stars_only=0, plan="P", description=0, type="BOTH", devices="1", traffic="1",
-            period="30", final_amount=0, currency="",
-        )  # fmt: skip
-        assert i18n.get("btn-subscription-pay", payment_method="PLATEGA") == "💳 Оплатить"
-        assert i18n.get("btn-subscription-pay", payment_method="TELEGRAM_STARS") == (
-            "⭐ Оплатить звёздами"
+            "msg-subscription-confirm", show_ruble_note=0, crypto_asset=False, purchase_type="NEW"
         )
+        assert i18n.get("btn-subscription-pay", price_text="119 ₽") == "Оплатить 119 ₽"
         assert i18n.get("btn-proxy-pay", stars_only=0, price="49 ₽") == "💳 Оплатить 49 ₽"
 
 

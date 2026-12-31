@@ -15,12 +15,12 @@ from aiogram_dialog.widgets.style import Style
 from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
+from src.bot.banner_card import Card
 from src.bot.routers.dashboard.users.handlers import on_user_search
 from src.bot.routers.subscription.handlers import on_buy_proxy
 from src.bot.states import Help, MainMenu, Subscription
-from src.bot.widgets import Banner, I18nFormat, IgnoreUpdate
+from src.bot.widgets import CardBanner, CardText, I18nFormat, IgnoreUpdate
 from src.core.constants import MIDDLEWARE_DATA_KEY, PURCHASE_PREFIX, USER_KEY
-from src.core.enums import BannerName
 
 from .getters import (
     connect_getter,
@@ -37,48 +37,73 @@ from .handlers import (
     on_device_delete,
     on_get_trial,
     on_invite,
+    on_menu_plans,
+    on_menu_renew,
+    on_month_offer,
     on_open_dashboard,
     on_show_qr,
     on_subscription_open,
     on_withdraw_points,
-    show_reason,
 )
 
 CONNECT_STYLE = Style(style=ButtonStyle.SUCCESS)
 ACTION_STYLE = Style(style=ButtonStyle.PRIMARY)
 
 menu = Window(
-    Banner(BannerName.MENU),
+    CardBanner(),
+    CardText(),
     I18nFormat("msg-main-menu"),
+    Button(
+        text=Format("{offer_label}"),
+        id=f"{PURCHASE_PREFIX}offer",
+        on_click=on_month_offer,
+        style=ACTION_STYLE,
+        when=F["offer_first"],
+    ),
+    Button(
+        text=I18nFormat("btn-menu-trial"),
+        id="trial",
+        on_click=on_get_trial,
+        style=ACTION_STYLE,
+        when=F["trial_available"],
+    ),
+    Button(
+        text=I18nFormat("btn-menu-connect"),
+        id="connect",
+        on_click=on_connect_open,
+        style=ACTION_STYLE,
+        when=F["connectable"] & ~F["offer_first"],
+    ),
+    Button(
+        text=Format("{offer_label}"),
+        id=f"{PURCHASE_PREFIX}offer_second",
+        on_click=on_month_offer,
+        when=F["offer_second"],
+    ),
+    Button(
+        text=I18nFormat("btn-menu-renew"),
+        id=f"{PURCHASE_PREFIX}menu_renew",
+        on_click=on_menu_renew,
+        style=ACTION_STYLE,
+        when=F["renewable"] & ~F["connectable"],
+    ),
     Row(
+        Button(
+            text=I18nFormat("btn-menu-renew"),
+            id=f"{PURCHASE_PREFIX}menu_renew_active",
+            on_click=on_menu_renew,
+            when=F["renewable"] & F["connectable"],
+        ),
+        Button(
+            text=Format("{plans_label}"),
+            id=f"{PURCHASE_PREFIX}menu_plans",
+            on_click=on_menu_plans,
+        ),
         Button(
             text=I18nFormat("btn-menu-connect"),
-            id="connect",
+            id="connect_second",
             on_click=on_connect_open,
-            when=F["connectable"],
-        ),
-        Button(
-            text=I18nFormat("btn-menu-connect-not-available"),
-            id="not_available",
-            on_click=show_reason,
-            when=~F["connectable"],
-        ),
-        when=F["has_subscription"],
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-menu-tg-proxy"),
-            id="tg_proxy",
-            state=MainMenu.TG_PROXY,
-            when=F["tg_proxy_available"],
-        ),
-    ),
-    Row(
-        Button(
-            text=I18nFormat("btn-menu-trial"),
-            id="trial",
-            on_click=on_get_trial,
-            when=F["trial_available"],
+            when=F["connectable"] & F["offer_first"],
         ),
     ),
     Row(
@@ -88,17 +113,17 @@ menu = Window(
             state=MainMenu.DEVICES,
             when=F["has_device_limit"],
         ),
-        Button(
-            text=I18nFormat("btn-menu-subscription"),
-            id=f"{PURCHASE_PREFIX}subscription",
-            on_click=on_subscription_open,
-        ),
-    ),
-    Row(
         Url(
-            text=I18nFormat("btn-menu-ios-app"),
-            id="ios_app",
-            url=Format("{ios_app_url}"),
+            text=I18nFormat("btn-menu-support"),
+            id="support",
+            url=Format("{support}"),
+            when=~F["help_menu"],
+        ),
+        Start(
+            text=I18nFormat("btn-menu-support"),
+            id="help",
+            state=Help.MAIN,
+            when=F["help_menu"],
         ),
     ),
     Row(
@@ -117,22 +142,8 @@ menu = Window(
             id="send",
             when=~F["is_referral_enable"],
         ),
-        Url(
-            text=I18nFormat("btn-menu-support"),
-            id="support",
-            url=Format("{support}"),
-            when=~F["help_menu"],
-        ),
-        Start(
-            text=I18nFormat("btn-menu-support"),
-            id="help",
-            state=Help.MAIN,
-            when=F["help_menu"],
-        ),
-    ),
-    Row(
         SwitchTo(
-            text=I18nFormat("btn-menu-info"),
+            text=I18nFormat("btn-menu-more"),
             id="info",
             state=MainMenu.INFO,
         ),
@@ -152,7 +163,7 @@ menu = Window(
 )
 
 devices = Window(
-    Banner(BannerName.MENU),
+    CardBanner(Card("", "Устройства")),
     I18nFormat("msg-menu-devices"),
     Row(
         Button(
@@ -190,7 +201,7 @@ devices = Window(
 )
 
 invite = Window(
-    Banner(BannerName.REFERRAL),
+    CardBanner(Card("", "Друзьям")),
     I18nFormat("msg-menu-invite"),
     Row(
         SwitchTo(
@@ -248,7 +259,7 @@ invite = Window(
 )
 
 invite_about = Window(
-    Banner(BannerName.REFERRAL),
+    CardBanner(Card("", "Друзьям")),
     I18nFormat("msg-menu-invite-about"),
     Row(
         SwitchTo(
@@ -263,8 +274,30 @@ invite_about = Window(
 )
 
 info = Window(
-    Banner(BannerName.MENU),
+    CardBanner(Card("", "Ещё")),
     I18nFormat("msg-menu-info"),
+    Row(
+        Button(
+            text=I18nFormat("btn-menu-subscription"),
+            id=f"{PURCHASE_PREFIX}subscription",
+            on_click=on_subscription_open,
+        ),
+    ),
+    Row(
+        SwitchTo(
+            text=I18nFormat("btn-menu-tg-proxy"),
+            id="tg_proxy",
+            state=MainMenu.TG_PROXY,
+            when=F["tg_proxy_available"],
+        ),
+    ),
+    Row(
+        Url(
+            text=I18nFormat("btn-menu-ios-app"),
+            id="ios_app",
+            url=Format("{ios_app_url}"),
+        ),
+    ),
     Row(
         Url(
             text=I18nFormat("btn-menu-info-privacy"),
@@ -292,7 +325,7 @@ info = Window(
 )
 
 tg_proxy = Window(
-    Banner(BannerName.MENU),
+    CardBanner(Card("Прокси для", "Telegram")),
     Format("{proxy_message}"),
     Url(
         text=I18nFormat("btn-proxy-free-connect"),
@@ -368,7 +401,7 @@ tg_proxy = Window(
 )
 
 connect = Window(
-    Banner(BannerName.MENU),
+    CardBanner(Card("", "Подключение")),
     I18nFormat("msg-menu-connect"),
     Row(
         Url(

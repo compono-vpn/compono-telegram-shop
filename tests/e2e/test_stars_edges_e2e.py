@@ -187,7 +187,7 @@ async def test_tapping_the_same_duration_twice_reuses_one_invoice(shop: ShopE2E)
     created = len(shop.billing.created)
     confirm = await tap(shop, durations, "1 месяц")
     first = stars_checkout(shop, confirm, invoices)
-    back = await tap(shop, confirm, "Изменить длительность")
+    back = await tap(shop, confirm, "Другой срок")
     confirm2 = await tap(shop, back, "1 месяц")
     show("second tap", confirm2)
     assert_stars_only(confirm2)
@@ -461,8 +461,8 @@ async def test_failed_payment_creation_never_offers_the_previous_order(shop: Sho
     before = len(shop.tg.invoices)
     confirm = await tap(shop, durations, "1 месяц")
     old = stars_checkout(shop, confirm, before)
-    durations = await tap(shop, confirm, "Изменить длительность")
-    plans = await tap(shop, durations, "⬅️ Назад")
+    durations = await tap(shop, confirm, "Другой срок")
+    plans = await tap(shop, durations, "‹ Назад")
     durations = await tap(shop, plans, "Старт")
 
     shop.billing.fail_next["POST /payment/create"] = 2
@@ -501,7 +501,7 @@ async def test_checkout_after_billing_cancelled_the_payment_makes_a_new_invoice(
     old = stars_checkout(shop, confirm, before)
     shop.billing.transactions[old["payload"]]["Status"] = "CANCELED"  # CancelStale ran
 
-    durations = await tap(shop, confirm, "Изменить длительность")
+    durations = await tap(shop, confirm, "Другой срок")
     before = len(shop.tg.invoices)
     confirm = await tap(shop, durations, "1 месяц")
     show("confirm after the cancel", confirm)
@@ -513,22 +513,23 @@ async def test_checkout_after_billing_cancelled_the_payment_makes_a_new_invoice(
 
 
 async def test_renew_after_starting_a_change_sells_the_renewal(shop: ShopE2E) -> None:
-    # The dialog reused a payment by duration and method only. «Изменить» → Макс → 1 месяц made a
+    # The dialog reused a payment by duration and method only. «Сменить тариф», Макс, 1 месяц made a
     # Макс CHANGE payment; back on the subscription screen, «Продлить» → 1 месяц reused it, so the
     # screen said «Старт» and the invoice bought Макс as a plan change.
     since = await send(shop, _text_update(SWITCH, "/start"))
     menu = await wait_screen(shop, since, SWITCH)
-    sub = await tap(shop, menu, "Подписк")
-    plans = await tap(shop, sub, "Изменить")
+    more = await tap(shop, menu, "Ещё")
+    sub = await tap(shop, more, "Подписк")
+    plans = await tap(shop, sub, "Сменить тариф")
     durations = await tap(shop, plans, "Макс")
     before = len(shop.tg.invoices)
     confirm = await tap(shop, durations, "1 месяц")
     change = stars_checkout(shop, confirm, before)
     assert shop.billing.transactions[change["payload"]]["PurchaseType"] == "CHANGE"
 
-    durations = await tap(shop, confirm, "Изменить длительность")
-    plans = await tap(shop, durations, "⬅️ Назад")
-    sub = await tap(shop, plans, "⬅️ Назад")
+    durations = await tap(shop, confirm, "Другой срок")
+    plans = await tap(shop, durations, "‹ Назад")
+    sub = await tap(shop, plans, "‹ Назад")
     durations = await tap(shop, sub, "Продлить")
     before = len(shop.tg.invoices)
     confirm = await tap(shop, durations, "1 месяц")

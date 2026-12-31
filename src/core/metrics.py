@@ -43,6 +43,12 @@ NEW_USERS_BY_CHANNEL_TOTAL = Counter(
     ["channel"],
 )
 
+SCREEN_VIEWS_TOTAL = Counter(
+    "bot_screen_views_total",
+    "Times a step on the way to payment was shown",
+    ["screen", "audience"],
+)
+
 PAYMENT_WEBHOOK_PROCESSING_TIME = Histogram(
     "payment_webhook_processing_seconds",
     "Time spent processing payment webhooks",

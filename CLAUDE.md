@@ -26,13 +26,26 @@ nudge gets «🔄 Другой способ» back; the proxy is sold through Pl
 v0.61.5 (section below). Unit tests run Stars-only unless marked `@pytest.mark.rubles` (`tests/conftest.py`);
 `tests/test_ruble_payments.py` and `tests/e2e/test_rubles_e2e.py` cover the ruble mode.
 
-Plan list and duration list (owner redesign 2026-11-18) are built in `src/bot/plan_screen.py`, not fluent (fluent
-groups digits: "1 024 ГБ"): «Выберите тариф», one «🎁 Ваша скидка N% уже учтена» line instead of a strikethrough per
-plan, then per plan `⚡ <b>Старт</b> — 83 ₽/мес` / `100 ГБ · 2 устройства` (≥1024 GB as ТБ, Ultra adds «личный IP
-(Швеция или Нидерланды)»). Plan buttons `⚡ Старт · 83 ₽`, every one coloured (`plan_style`: Старт green, Про blue, Макс
-red, Ультра blue by tag; Bot API has only three styles); only the «⬅️ Назад» + «↩️ Главное меню» row, side by side,
-keeps the default style. Durations `3 месяца — 319 ₽ (−11%)`: the saving is from list prices against 1 month × months,
-buttons in the plan's colour. Tests: `tests/test_plans_prices.py`.
+Plan, duration, method and confirm screens: see "First screen and banners".
+
+## First screen and banners (owner, 2026-12-31)
+
+The owner chose "Offer on the first screen": little text, yellow banners, the price and the buy button on the start
+screen, three taps to payment. `src/bot/menu_card.py` picks the banner and the main button from the subscription state:
+trial offer, month offer (`routers/subscription/month_offer.py`, goes straight to the payment method), connect, renew.
+A trial that is not connected yet gets connecting first and the offer second. «Подписка», the profile, the proxy, the
+iPhone app and the legal links are under «Ещё» (`MainMenu.INFO`).
+
+A banner is a `Card` or `TableCard` (`src/bot/banner_card.py`): Pillow writes the customer's own price and days on the
+art in `src/bot/banner_art/`, one PNG per content in the temp directory. The art comes from HTML
+(`docs/banners/base.html`, `render.js`); the fonts are a subset of Inter, so a new character has to be added to them.
+With `BOT_USE_BANNERS=false`, or when drawing fails, `CardText` sends the same words as text. One blue button per
+screen, for the next step; the others keep the default style.
+
+`src/bot/screen_views.py` counts the way to payment: metric `bot_screen_views_total{screen,audience}` and the log line
+`Saw screen '<menu|plans|duration|payment_method|confirm>' as '<none|trial|trial_ended|paid|paid_ended>'`. The tap on
+the payment link itself is a URL button, so the bot never sees it.
+Tests: `tests/test_banner_card.py`, `test_menu_getter.py`, `test_menu_dialog.py`, `test_plans_prices.py`.
 
 ## Crypto (COM-232): `APP_BOT_CRYPTO_PAYMENTS`, off by default
 

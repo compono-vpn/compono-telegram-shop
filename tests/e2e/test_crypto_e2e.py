@@ -62,7 +62,7 @@ def _labels(screen: dict[str, Any]) -> list[str]:
 
 def _pay_url(screen: dict[str, Any]) -> str:
     """Plaidly's page opens inside Telegram, so the button is a web app, not a link."""
-    pay = next(b for b in buttons(screen) if b.get("text") == "💳 Оплатить")
+    pay = next(b for b in buttons(screen) if b.get("text") == "Оплатить 1,49 $")
     return pay["web_app"]["url"]
 
 
@@ -91,7 +91,7 @@ async def test_buying_with_crypto(shop: ShopE2E) -> None:
         1,
     )
     assert created["gateway_metadata"] == {"chain": "solana", "token": "USDC"}
-    assert "1,49$" in confirm["text"] and "USDC · Solana" in confirm["text"], confirm["text"]
+    assert "1,49 $" in confirm["text"] and "USDC · Solana" in confirm["text"], confirm["text"]
     assert "₽" not in confirm["text"], confirm["text"]
     assert _pay_url(confirm) == f"https://checkout.plaidly.io/{created['ID']}"
     assert not admin_alerts(shop, started), admin_alerts(shop, started)
@@ -106,13 +106,13 @@ async def test_going_back_does_not_make_a_second_payment(shop: ShopE2E) -> None:
     assert len(shop.billing.created) == before + 1
     first = _pay_url(confirm)
 
-    back = await tap(shop, confirm, "Изменить")
+    back = await tap(shop, confirm, "Другой способ")
     show("back", back)
     again = await tap(shop, back, CRYPTO)
     assert len(shop.billing.created) == before + 1
     assert _pay_url(again) == first
 
-    back = await tap(shop, again, "Изменить")
+    back = await tap(shop, again, "Другой способ")
     rubles = await tap(shop, back, "СБП")
     assert shop.billing.created[-1]["gateway_type"] == "PLATEGA"
-    assert "119₽" in rubles["text"] and "USDC" not in rubles["text"], rubles["text"]
+    assert "119 ₽" in rubles["text"] and "USDC" not in rubles["text"], rubles["text"]

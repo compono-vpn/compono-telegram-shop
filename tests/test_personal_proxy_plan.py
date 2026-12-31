@@ -47,7 +47,7 @@ from tests.conftest import (
     make_user,
     unwrap_inject,
 )
-from tests.test_menu_getter import _call_menu_getter
+from tests.test_menu_getter import call_info_getter
 from tests.test_on_start_command import _setup
 
 PUBLIC_WEB = "https://t.me/webproxy?server=russia.compono.online&secret=aa"
@@ -416,7 +416,7 @@ class TestVpnSubscriberGuard:
 class TestMainMenuButton:
     async def _available(self, **kwargs):
         billing = make_billing_client(**kwargs)
-        return (await _call_menu_getter(billing=billing))["tg_proxy_available"]
+        return (await call_info_getter(billing=billing))["tg_proxy_available"]
 
     async def test_shown_when_entitled_even_without_public_rows(self):
         personal = _entitled("vpn_plan", proxies=[])

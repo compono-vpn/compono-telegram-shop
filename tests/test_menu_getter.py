@@ -1,23 +1,34 @@
-"""Tests for the main menu getter.
-
-Covers TG proxy visibility, subscription states, and error handling.
-"""
+"""First screen: which banner, which main button and which plan each customer sees."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fluentogram import TranslatorHub
+from fluentogram.storage import FileStorage
 
+from src.bot.banner_card import Card
 from src.bot.routers.menu.getters import connect_getter as _connect_getter
+from src.bot.routers.menu.getters import info_getter as _info_getter
 from src.bot.routers.menu.getters import menu_getter as _menu_getter
-from src.infrastructure.billing.models import BillingTGProxy
+from src.core.enums import SubscriptionStatus
+from src.core.exceptions import MenuRenderingError
+from src.core.utils.time import datetime_now
+from src.infrastructure.billing.models import (
+    BillingPlan,
+    BillingPlanDuration,
+    BillingPlanPrice,
+    BillingPriceDetails,
+)
 from tests.conftest import (
     make_billing_client,
     make_config,
     make_dialog_manager,
     make_experiment_service,
-    make_i18n,
     make_referral_service,
     make_subscription,
     make_user,
@@ -26,254 +37,287 @@ from tests.conftest import (
 
 menu_getter = unwrap_inject(_menu_getter)
 connect_getter = unwrap_inject(_connect_getter)
+info_getter = unwrap_inject(_info_getter)
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+def _i18n():
+    hub = TranslatorHub(
+        {"ru": ("ru",)},
+        root_locale="ru",
+        storage=FileStorage(path=Path("assets/translations") / "{locale}"),
+    )
+    return hub.get_translator_by_locale("ru")
 
 
-async def _call_menu_getter(
-    user=None,
-    billing=None,
-    config=None,
-    i18n=None,
-    referral_service=None,
-    experiment_service=None,
-    remnawave_service=None,
-):
-    if remnawave_service is None:
-        remnawave_service = AsyncMock()
-        remnawave_service.is_beta_tester.return_value = False
+def _remnawave(used_bytes=0):
+    remnawave = AsyncMock()
+    remnawave.is_beta_tester.return_value = False
+    remnawave.get_user.return_value = SimpleNamespace(
+        user_traffic=SimpleNamespace(
+            used_traffic_bytes=used_bytes, lifetime_used_traffic_bytes=used_bytes
+        )
+    )
+    return remnawave
+
+
+def _no_channel():
+    channel = AsyncMock()
+    channel.discount_context.return_value = None
+    return channel
+
+
+def _start_plan():
+    return BillingPlan(
+        ID=1,
+        Name="⚡️ Старт",
+        Type="BOTH",
+        Availability="ALL",
+        IsActive=True,
+        TrafficLimit=100,
+        DeviceLimit=2,
+        Durations=[
+            BillingPlanDuration(
+                ID=10,
+                Days=30,
+                Prices=[
+                    BillingPlanPrice(Currency="RUB", Price="119"),
+                    BillingPlanPrice(Currency="XTR", Price="119"),
+                ],
+            )
+        ],
+    )
+
+
+def _trial_plan():
+    return BillingPlan(
+        ID=4,
+        Name="Пробный",
+        Type="BOTH",
+        Availability="TRIAL",
+        IsActive=True,
+        TrafficLimit=5,
+        DeviceLimit=1,
+        Durations=[BillingPlanDuration(ID=40, Days=2)],
+    )
+
+
+def _billing(price="119", discount=0, **kwargs):
+    billing = make_billing_client(**kwargs)
+    billing.get_available_plans.return_value = [_start_plan()]
+    billing.get_default_currency.return_value = "RUB"
+    billing.list_user_reminders.return_value = []
+    billing.calculate_price.return_value = BillingPriceDetails(
+        original_amount="119", discount_percent=discount, final_amount=price
+    )
+    return billing
+
+
+async def call_menu_getter(user=None, billing=None, remnawave=None, config=None):
     return await menu_getter(
         dialog_manager=make_dialog_manager(),
         config=config or make_config(),
         user=user or make_user(),
-        i18n=i18n or make_i18n(),
-        billing=billing or make_billing_client(),
-        referral_service=referral_service or make_referral_service(),
-        experiment_service=experiment_service or make_experiment_service(),
-        remnawave_service=remnawave_service,
+        i18n=_i18n(),
+        billing=billing or _billing(),
+        referral_service=make_referral_service(),
+        experiment_service=make_experiment_service(),
+        channel_incentive_service=_no_channel(),
+        remnawave_service=remnawave or _remnawave(),
     )
 
 
-# ---------------------------------------------------------------------------
-# TG proxy visibility
-# ---------------------------------------------------------------------------
+async def call_info_getter(user=None, billing=None, config=None, remnawave=None):
+    return await info_getter(
+        app_config=config or make_config(),
+        user=user or make_user(),
+        billing=billing or make_billing_client(),
+        remnawave_service=remnawave or _remnawave(),
+    )
 
 
-class TestTGProxyVisibility:
-    """TG proxy button should only appear for eligible, active subscribers."""
+def _sub(status=SubscriptionStatus.ACTIVE, left=timedelta(days=24, hours=3), **kwargs):
+    kwargs = {"plan_name": "⚡️ Старт", "traffic_limit": 100, "device_limit": 2, **kwargs}
+    subscription = make_subscription(plan_id=1, **kwargs)
+    subscription.status = status
+    subscription.expire_at = datetime_now() + left
+    return make_user(subscription=subscription)
 
-    @pytest.mark.asyncio
-    async def test_pro_plan_with_proxies_shows_button(self):
-        proxies = [
-            BillingTGProxy(
-                id=1,
-                server="1.2.3.4",
-                port=443,
-                secret="abc",
-                link="tg://proxy?server=1.2.3.4&port=443&secret=abc",
-            )
-        ]
-        user = make_user(subscription=make_subscription(plan_id=2))
-        billing = make_billing_client(tg_proxies=proxies)
 
-        result = await _call_menu_getter(user=user, billing=billing)
+def _primary(data):
+    """The one blue button of the screen, as src/bot/routers/menu/dialog.py picks it."""
+    return [
+        name
+        for name, shown in {
+            "offer": data["offer_first"],
+            "trial": data["trial_available"],
+            "connect": data["connectable"] and not data["offer_first"],
+            "renew": data["renewable"] and not data["connectable"],
+        }.items()
+        if shown
+    ]
 
-        assert result["tg_proxy_available"] is True
 
-    @pytest.mark.asyncio
-    async def test_max_plan_with_proxies_shows_button(self):
-        proxies = [
-            BillingTGProxy(
-                id=1,
-                server="1.2.3.4",
-                port=443,
-                secret="abc",
-                link="tg://proxy?server=1.2.3.4&port=443&secret=abc",
-            )
-        ]
-        user = make_user(subscription=make_subscription(plan_id=3, plan_name="💎 Макс"))
-        billing = make_billing_client(tg_proxies=proxies)
+pytestmark = pytest.mark.rubles
 
-        result = await _call_menu_getter(user=user, billing=billing)
 
-        assert result["tg_proxy_available"] is True
+class TestNewUser:
+    async def test_sees_the_trial_terms_and_the_cheapest_price(self):
+        data = await call_menu_getter(billing=_billing(trial_plan=_trial_plan(), has_used_trial=False))
 
-    @pytest.mark.asyncio
-    async def test_start_plan_no_proxies_hides_button(self):
-        user = make_user(
-            subscription=make_subscription(
-                plan_id=1, plan_name="⚡️ Старт", traffic_limit=100, device_limit=2
-            )
+        assert data["card"] == Card("Пробный период", "2 дня", "бесплатно, 5 ГБ, 1 устройство")
+        assert data["plans_label"] == "Тарифы от 119 ₽"
+        assert _primary(data) == ["trial"]
+
+    async def test_without_a_trial_sees_the_month_offer(self):
+        data = await call_menu_getter()
+
+        assert data["card"] == Card("Старт на месяц", "119 ₽", "100 ГБ, 2 устройства")
+        assert data["offer_label"] == "Старт на месяц · 119 ₽"
+        assert data["plans_label"] == "Все тарифы"
+        assert _primary(data) == ["offer"]
+
+    async def test_a_personal_discount_is_named(self):
+        data = await call_menu_getter(billing=_billing(price="83", discount=30))
+
+        assert data["card"] == Card(
+            "Старт на месяц, скидка 30%", "83 ₽", "100 ГБ, 2 устройства"
         )
-        billing = make_billing_client(tg_proxies=[])
+        assert data["offer_label"] == "Старт на месяц · 83 ₽"
 
-        result = await _call_menu_getter(user=user, billing=billing)
+    async def test_no_price_still_opens_the_plans(self):
+        billing = _billing()
+        billing.calculate_price.side_effect = RuntimeError("billing down")
 
-        assert result["tg_proxy_available"] is False
+        data = await call_menu_getter(billing=billing)
 
-    @pytest.mark.asyncio
-    async def test_no_subscription_hides_button(self):
-        user = make_user(subscription=None)
-        billing = make_billing_client()
-
-        result = await _call_menu_getter(user=user, billing=billing)
-
-        assert result["tg_proxy_available"] is False
-
-    @pytest.mark.asyncio
-    async def test_expired_subscription_hides_button(self):
-        user = make_user(subscription=make_subscription(plan_id=2, active=False))
-        billing = make_billing_client()
-
-        result = await _call_menu_getter(user=user, billing=billing)
-
-        # Expired sub: is_active is False, so get_tg_proxies is not called
-        assert result["tg_proxy_available"] is False
-
-    @pytest.mark.asyncio
-    async def test_billing_api_error_hides_button_gracefully(self):
-        """The bug that crashed the menu — billing returns 404, menu must still render."""
-        user = make_user(subscription=make_subscription(plan_id=2))
-        billing = make_billing_client(
-            tg_proxies_error=Exception("Billing API error 404: 404 page not found")
-        )
-
-        result = await _call_menu_getter(user=user, billing=billing)
-
-        assert result["tg_proxy_available"] is False
-        assert result["connectable"] is True  # rest of menu still works
-
-    @pytest.mark.asyncio
-    async def test_billing_timeout_hides_button_gracefully(self):
-        user = make_user(subscription=make_subscription(plan_id=3, plan_name="💎 Макс"))
-        billing = make_billing_client(tg_proxies_error=TimeoutError("billing timeout"))
-
-        result = await _call_menu_getter(user=user, billing=billing)
-
-        assert result["tg_proxy_available"] is False
-        assert result["has_subscription"] is True
+        assert data["card"].big == "Тарифы"
+        assert _primary(data) == []
 
 
-# ---------------------------------------------------------------------------
-# Menu state basics
-# ---------------------------------------------------------------------------
+class TestTrial:
+    async def test_a_working_trial_sees_the_price_first(self):
+        user = _sub(is_trial=True, left=timedelta(days=1, hours=5))
+
+        data = await call_menu_getter(user, remnawave=_remnawave(used_bytes=4096))
+
+        assert data["card"] == Card("Пробный период", "1 день", "осталось бесплатно")
+        assert _primary(data) == ["offer"]
+        assert data["connectable"] and not data["offer_second"]
+
+    async def test_a_trial_not_connected_yet_connects_first_and_still_sees_the_price(self):
+        data = await call_menu_getter(_sub(is_trial=True, left=timedelta(days=1, hours=5)))
+
+        assert _primary(data) == ["connect"]
+        assert data["offer_second"] and data["offer_label"] == "Старт на месяц · 119 ₽"
+
+    async def test_the_last_hours_are_counted_in_hours(self):
+        data = await call_menu_getter(_sub(is_trial=True, left=timedelta(hours=5, minutes=30)))
+
+        assert data["card"].big == "5 часов"
+
+    @pytest.mark.parametrize(
+        ("status", "left", "label"),
+        [
+            (SubscriptionStatus.EXPIRED, timedelta(days=-1), "Пробный период закончился"),
+            (SubscriptionStatus.LIMITED, timedelta(days=1), "Пробный трафик закончился"),
+        ],
+    )
+    async def test_an_ended_trial_sees_only_the_offer(self, status, left, label):
+        data = await call_menu_getter(_sub(status, left, is_trial=True))
+
+        assert data["card"] == Card(label, "119 ₽", "Старт на месяц")
+        assert _primary(data) == ["offer"]
+        assert not data["connectable"] and not data["renewable"]
 
 
-class TestMenuState:
-    """Basic menu getter state for different subscription scenarios."""
+class TestPaid:
+    async def test_active_sees_the_days_left_and_connects(self):
+        billing = _billing()
 
-    @pytest.mark.asyncio
-    async def test_active_subscription_shows_connectable(self):
-        user = make_user(subscription=make_subscription(plan_id=1, plan_name="⚡️ Старт"))
+        data = await call_menu_getter(_sub(), billing=billing)
 
-        result = await _call_menu_getter(user=user)
+        assert data["card"] == Card("Старт", "24 дня", "100 ГБ, 2 устройства")
+        assert _primary(data) == ["connect"]
+        assert data["renewable"] and data["plans_label"] == "Сменить тариф"
+        billing.calculate_price.assert_not_awaited()
 
-        assert result["connectable"] is True
-        assert result["has_subscription"] is True
+    async def test_expired_renews(self):
+        data = await call_menu_getter(_sub(SubscriptionStatus.EXPIRED, timedelta(days=-1)))
 
-    @pytest.mark.asyncio
-    async def test_beta_tester_status_is_exposed(self):
-        user = make_user(subscription=make_subscription())
-        remnawave_service = AsyncMock()
-        remnawave_service.is_beta_tester.return_value = True
+        assert data["card"].big == "Закончился"
+        assert _primary(data) == ["renew"]
 
-        result = await _call_menu_getter(
-            user=user,
-            remnawave_service=remnawave_service,
-        )
+    async def test_out_of_traffic_says_when_it_returns(self):
+        data = await call_menu_getter(_sub(SubscriptionStatus.LIMITED))
 
-        assert result["is_beta_tester"] == 1
+        assert data["card"] == Card("Старт", "0 ГБ", "трафик израсходован")
+        assert data["reset_time"]
+        assert _primary(data) == ["renew"]
 
-    @pytest.mark.asyncio
-    async def test_no_subscription_not_connectable(self):
-        user = make_user(subscription=None)
+    @pytest.mark.parametrize("is_trial", [True, False])
+    async def test_disabled_is_sent_to_support_not_to_checkout(self, is_trial):
+        data = await call_menu_getter(_sub(SubscriptionStatus.DISABLED, is_trial=is_trial))
 
-        result = await _call_menu_getter(user=user)
+        assert data["card"].sub == "напишите в поддержку"
+        assert _primary(data) == []
 
-        assert result["connectable"] is False
-        assert result["has_subscription"] is False
+    async def test_without_an_end_date_there_is_nothing_to_renew(self):
+        user = _sub()
+        user.current_subscription.expire_at = datetime_now().replace(year=2099)
 
-    @pytest.mark.asyncio
-    async def test_expired_subscription_not_connectable(self):
-        user = make_user(subscription=make_subscription(active=False))
+        data = await call_menu_getter(user)
 
-        result = await _call_menu_getter(user=user)
-
-        assert result["connectable"] is False
+        assert data["card"].big == "Без срока"
+        assert not data["renewable"]
 
 
-# ---------------------------------------------------------------------------
-# Connect submenu getter
-# ---------------------------------------------------------------------------
+async def test_a_billing_failure_is_reported_as_a_menu_error():
+    billing = _billing()
+    billing.get_settings.side_effect = RuntimeError("down")
+
+    with pytest.raises(MenuRenderingError):
+        await call_menu_getter(billing=billing)
 
 
-class TestConnectGetter:
-    """The connect submenu getter builds the guide page URL from the subscription."""
+async def test_connect_getter_builds_the_link_only_with_a_subscription():
+    manager = make_dialog_manager()
 
-    @pytest.mark.asyncio
-    async def test_active_subscription_builds_connect_url(self):
-        user = make_user(subscription=make_subscription())
-
-        result = await connect_getter(
-            dialog_manager=make_dialog_manager(),
-            config=make_config(),
-            user=user,
-        )
-
-        assert result["url"] == "https://componovpn.com/connect/abc123"
-
-    @pytest.mark.asyncio
-    async def test_no_subscription_returns_empty_url(self):
-        user = make_user(subscription=None)
-
-        result = await connect_getter(
-            dialog_manager=make_dialog_manager(),
-            config=make_config(),
-            user=user,
-        )
-
-        assert result["url"] == ""
-
-    @pytest.mark.asyncio
-    async def test_url_uses_website_host_regardless_of_subscription_mirror_host(self):
-        """The guide page must always live on the website domain, never the
-        subscription's own (mirror) host, e.g. getfastlink.online."""
-        subscription = make_subscription()
-        subscription.url = "https://getfastlink.online/connect/FakeSubToken0001"
-        user = make_user(subscription=subscription)
-        config = make_config()
-        config.remnawave.sub_public_domain = "getfastlink.online"
-        config.website_url = "https://componovpn.com"
-
-        result = await connect_getter(
-            dialog_manager=make_dialog_manager(),
-            config=config,
-            user=user,
-        )
-
-        assert result["url"] == "https://componovpn.com/connect/FakeSubToken0001"
+    assert await connect_getter(manager, make_config(), make_user()) == {"url": ""}
+    data = await connect_getter(manager, make_config(), _sub())
+    assert data["url"] == "https://componovpn.com/connect/abc123"
 
 
-class TestIosAppUrl:
+async def test_the_guide_lives_on_the_website_never_on_the_mirror_host():
+    user = _sub()
+    user.current_subscription.url = "https://getfastlink.online/connect/FakeSubToken0001"
 
-    @pytest.mark.asyncio
-    async def test_url_uses_website_url_without_subscription(self):
-        data = await _call_menu_getter(user=make_user())
+    data = await connect_getter(make_dialog_manager(), make_config(), user)
 
-        assert data["ios_app_url"] == "https://componovpn.com/ios?utm_source=bot&utm_medium=menu"
+    assert data["url"] == "https://componovpn.com/connect/FakeSubToken0001"
 
-    @pytest.mark.asyncio
-    async def test_url_follows_configured_website_url(self):
-        config = make_config()
-        config.website_url = "https://stage.componovpn.com/"
 
-        data = await _call_menu_getter(
-            user=make_user(subscription=make_subscription()), config=config
-        )
+async def test_a_proxy_lookup_failure_only_hides_the_proxy_button():
+    billing = make_billing_client(tg_proxies_error=TimeoutError("billing timeout"))
 
-        assert data["ios_app_url"] == (
-            "https://stage.componovpn.com/ios?utm_source=bot&utm_medium=menu"
-        )
+    data = await call_info_getter(user=_sub(), billing=billing)
+
+    assert data["tg_proxy_available"] is False
+    assert data["user_name"] == "Anton"
+
+
+async def test_more_screen_names_a_beta_tester():
+    remnawave = _remnawave()
+    remnawave.is_beta_tester.return_value = True
+
+    assert (await call_info_getter(user=_sub(), remnawave=remnawave))["is_beta_tester"] == 1
+
+
+async def test_more_screen_has_the_profile_and_the_app_link():
+    config = make_config()
+    config.website_url = "https://stage.componovpn.com/"
+
+    data = await call_info_getter(config=config)
+
+    assert data["ios_app_url"] == "https://stage.componovpn.com/ios?utm_source=bot&utm_medium=menu"
+    text = _i18n().get("msg-menu-info", **data)
+    assert data["user_id"] in text and "Anton" in text

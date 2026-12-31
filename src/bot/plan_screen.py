@@ -1,4 +1,4 @@
-"""Text and button labels of the plan list and the duration list (owner redesign 2026-11-18).
+"""Banner rows and button labels of the plan list and the duration list.
 
 Pure functions, no fluent: fluent formats numbers with thin-space digit groups ("1 024 ГБ"),
 so the plan screens build their strings here.
@@ -8,27 +8,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from html import escape
 from typing import Optional
 
-from aiogram.enums import ButtonStyle
-
+from src.bot.banner_card import Card, TableCard
 from src.services.dedicated_ip import is_ultra_tag
 from src.services.payment_nudge import format_price_text
 
 MONTH_DAYS = 30
 YEAR_DAYS = 365
-DEDICATED_IP_LINE = "личный IP (Швеция или Нидерланды)"
-
-# Every plan button gets a colour, so plans never look like the default (black in the dark theme)
-# navigation buttons «Назад» / «Главное меню». Bot API has three styles only.
-PLAN_STYLE_BY_ID = {
-    1: ButtonStyle.SUCCESS.value,  # Старт: green
-    2: ButtonStyle.PRIMARY.value,  # Про: blue
-    3: ButtonStyle.DANGER.value,  # Макс: red
-}
-ULTRA_STYLE = ButtonStyle.PRIMARY.value  # Ультра: blue, never the default style
-FALLBACK_STYLE = ButtonStyle.SUCCESS.value
+DEDICATED_IP_CELL = "свой IP"
 
 
 def plural_ru(n: int, one: str, few: str, many: str) -> str:
@@ -76,30 +64,18 @@ def split_name(name: str) -> tuple[str, str]:
     return "", name.strip()
 
 
-def _title(emoji: str, title: str) -> str:
-    bold = f"<b>{escape(title)}</b>"
-    return f"{emoji} {bold}" if emoji else bold
-
-
-def plan_style(plan_id: Optional[int], tag: Optional[str]) -> str:
-    if is_ultra_tag(tag):
-        return ULTRA_STYLE
-    return PLAN_STYLE_BY_ID.get(plan_id or 0, FALLBACK_STYLE)
-
-
-def limits_line(traffic_gb: int, devices: int, ultra: bool) -> str:
-    parts = [format_traffic(traffic_gb), format_devices(devices)]
-    if ultra:
-        parts.append(DEDICATED_IP_LINE)
-    return " · ".join(parts)
-
-
-def price_suffix(days: Optional[int]) -> str:
+def period_phrase(days: int) -> str:
+    if days == -1:
+        return "навсегда"
     if days == MONTH_DAYS:
-        return "/мес"
-    if days is None:
-        return ""
-    return f" / {format_period(days)}"
+        return "на месяц"
+    if days == YEAR_DAYS:
+        return "на год"
+    return f"на {format_period(days)}"
+
+
+def price_text(amount: Decimal | str, currency: str) -> str:
+    return format_price_text(amount, currency).replace(".", ",")
 
 
 @dataclass
@@ -123,41 +99,37 @@ class PlanRow:
             return ""
         if self.price <= 0:
             return "бесплатно"
-        return format_price_text(self.price, self.currency)
+        return price_text(self.price, self.currency)
 
-    def block(self) -> str:
-        emoji, title = split_name(self.name)
-        head = _title(emoji, title)
-        price = self.price_text()
-        if price:
-            suffix = price_suffix(self.days) if self.price and self.price > 0 else ""
-            head = f"{head} — {price}{suffix}"
-        return f"{head}\n{limits_line(self.traffic_gb, self.devices, self.ultra)}"
+    @property
+    def title(self) -> str:
+        return split_name(self.name)[1]
+
+    def cells(self) -> tuple[str, ...]:
+        traffic = format_traffic(self.traffic_gb) if self.traffic_gb > 0 else "безлимит"
+        devices = f"{self.devices} устр." if self.devices > 0 else "без лимита"
+        if self.ultra:
+            devices = DEDICATED_IP_CELL
+        return (self.title, traffic, devices, self.price_text())
 
     def button(self) -> str:
-        emoji, title = split_name(self.name)
-        label = f"{emoji} {title}" if emoji else title
         price = self.price_text()
-        return f"{label} · {price}" if price else label
+        if not price:
+            return self.title
+        period = f" {period_phrase(self.days)}" if self.days and self.days != MONTH_DAYS else ""
+        return f"{self.title} · {price}{period}"
 
 
-def discount_line(percents: list[int]) -> str:
+def discount_note(percents: list[int]) -> str:
     applied = sorted({p for p in percents if p > 0})
     if not applied:
         return ""
-    if len(applied) == 1:
-        return f"🎁 Ваша скидка {applied[0]}% уже учтена"
-    return "🎁 Ваша скидка уже учтена"
+    return f"Скидка {applied[0]}% уже учтена" if len(applied) == 1 else "Ваша скидка уже учтена"
 
 
-def plans_text(rows: list[PlanRow]) -> str:
-    lines = ["<b>Выберите тариф</b>"]
-    discount = discount_line([r.discount_percent for r in rows])
-    if discount:
-        lines.append(discount)
-    for row in rows:
-        lines += ["", row.block()]
-    return "\n".join(lines)
+def plans_card(rows: list[PlanRow]) -> TableCard:
+    note = discount_note([row.discount_percent for row in rows])
+    return TableCard(tuple(row.cells() for row in rows), note)
 
 
 @dataclass
@@ -170,8 +142,8 @@ class DurationRow:
     def button(self) -> str:
         period = format_period(self.days)
         if self.price <= 0:
-            return f"{period} — 🎁 бесплатно"
-        text = f"{period} — {format_price_text(self.price, self.currency)}"
+            return f"{period} · бесплатно"
+        text = f"{period} · {price_text(self.price, self.currency)}"
         if self.saving_percent > 0:
             text = f"{text} (−{self.saving_percent}%)"
         return text
@@ -189,12 +161,7 @@ def saving_percent(days: int, price: Decimal, month_price: Optional[Decimal]) ->
     return percent if percent > 0 else 0
 
 
-def duration_text(plan: PlanRow, discount_percent: int) -> str:
-    emoji, title = split_name(plan.name)
-    head = _title(emoji, title)
-    lines = ["<b>Выберите срок</b>"]
-    discount = discount_line([discount_percent])
-    if discount:
-        lines.append(discount)
-    lines += ["", head, limits_line(plan.traffic_gb, plan.devices, plan.ultra)]
-    return "\n".join(lines)
+def duration_card(plan: PlanRow, discount_percent: int) -> Card:
+    label = f"Выберите срок, скидка {discount_percent}%" if discount_percent else "Выберите срок"
+    limits = f"{format_traffic(plan.traffic_gb)}, {format_devices(plan.devices)}"
+    return Card(label, plan.title, f"{limits}, личный IP" if plan.ultra else limits)

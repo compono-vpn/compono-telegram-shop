@@ -222,7 +222,7 @@ async def test_crawl_every_button(shop: ShopE2E, uid: int) -> None:
     [
         (PROXY_BUYER, "/start proxy", []),
         (NEW, "/start web_legacytoken", []),
-        (PAID, "/start", ["👥 Пригласить"]),
+        (PAID, "/start", ["Пригласить"]),
     ],
 )
 async def test_crawl_from_other_entry_points(

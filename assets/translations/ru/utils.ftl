@@ -64,8 +64,8 @@ frg-user =
     *[HAS] • <b>Скидка постоянного клиента</b>: { $loyalty_discount }%
     }
     { $is_beta_tester ->
-    [1] • 🧪 <b>Бета-тестер</b>: Да
-    *[0] • 🧪 <b>Бета-тестер</b>: Нет
+    [1] • <b>Бета-тестер</b>: Да
+    *[0] { empty }
     }
     </blockquote>
 
@@ -304,6 +304,19 @@ gateway-type = { $gateway_type ->
     [PLAIDLY] 🪙 Криптовалюта
     [MANUAL_GRANT] 🎁 Подарок от Compono
     *[OTHER] { $gateway_type }
+}
+
+gateway-name = { $gateway_type ->
+    [PLATEGA] СБП
+    [PLAIDLY] Криптовалюта
+    *[OTHER] { gateway-type }
+}
+
+payment-by = { $gateway_type ->
+    [PLATEGA] Оплата через СБП
+    [TELEGRAM_STARS] Оплата звёздами
+    [PLAIDLY] Оплата криптовалютой
+    *[OTHER] { gateway-type }
 }
 
 access-mode = { $access_mode ->

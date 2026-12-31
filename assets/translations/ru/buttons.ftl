@@ -1,7 +1,7 @@
 # Back
-btn-back = ⬅️ Назад
-btn-main-menu = ↩️ Главное меню
-btn-back-main-menu = ↩️ Вернуться в главное меню
+btn-back = ‹ Назад
+btn-main-menu = Главное меню
+btn-back-main-menu = Главное меню
 btn-back-dashboard = ↩️ Вернуться в панель управления
 
 
@@ -27,35 +27,34 @@ btn-squad-choice = { $selected ->
 
 
 # Menu
-btn-menu-connect = 🚀 Подключиться
-btn-menu-connect-guide = 📖 Пошаговая инструкция по подключению
-btn-menu-connect-give-link = 🔗 Просто дай ссылку
+btn-menu-connect = Подключиться
+btn-menu-connect-guide = Пошаговая инструкция
+btn-menu-connect-give-link = Просто дай ссылку
 
-btn-menu-connect-not-available =
-    ⚠️ { $status -> 
-    [LIMITED] ПРЕВЫШЕН ЛИМИТ ТРАФИКА
-    [EXPIRED] СРОК ДЕЙСТВИЯ ИСТЕК
-    *[OTHER] ВАША ПОДПИСКА НЕ РАБОТАЕТ
-    } ⚠️
-
-btn-menu-trial = 🎁 ПОПРОБОВАТЬ БЕСПЛАТНО
-btn-menu-devices = 📱 Мои устройства
+btn-menu-trial = Попробовать бесплатно
+btn-menu-plans = { $price_from ->
+    [0] Все тарифы
+    *[HAS] Тарифы от { $price_from }
+    }
+btn-menu-renew = Продлить
+btn-menu-change = Сменить тариф
+btn-menu-more = Ещё
+btn-menu-devices = Устройства
 btn-menu-devices-empty = ⚠️ Нет привязанных устройств
-btn-menu-subscription = 💳 Подписка
-btn-menu-ios-app = 📱 Приложение для iPhone
-btn-menu-invite = 👥 Пригласить
+btn-menu-subscription = Подписка
+btn-menu-ios-app = Приложение для iPhone
+btn-menu-invite = Пригласить
 btn-menu-invite-about = ❓ Подробнее о награде
 btn-menu-invite-copy = 🔗 Скопировать ссылку
 btn-menu-invite-send = 📩 Пригласить
 btn-menu-invite-qr = 🧾 QR-код
 btn-menu-invite-withdraw-points = 💎 Обменять баллы
-btn-menu-support = 🆘 Поддержка
-btn-menu-info = ℹ️ Информация
-btn-menu-info-privacy = 🔒 Политика конфиденциальности
-btn-menu-info-terms = 📄 Условия использования
-btn-menu-tg-proxy = 📡 Прокси для Telegram
+btn-menu-support = Поддержка
+btn-menu-info-privacy = Политика конфиденциальности
+btn-menu-info-terms = Условия использования
+btn-menu-tg-proxy = Прокси для Telegram
 btn-menu-tg-proxy-connect = 🔗 Подключить прокси
-btn-menu-dashboard = 🛠 Панель управления
+btn-menu-dashboard = Панель управления
 
 
 # Dashboard
@@ -443,11 +442,11 @@ btn-importer-import-active = ❇️ Импортировать активных
 
 
 # Subscription
-btn-subscription-new = 💸 Купить подписку
-btn-subscription-renew = 🔄 Продлить
-btn-subscription-change = 🔃 Изменить
-btn-subscription-promocode = 🎟 Активировать промокод
-btn-subscription-dedicated-ip = 🌐 Выделенный IP
+btn-subscription-new = Купить подписку
+btn-subscription-renew = Продлить
+btn-subscription-change = Сменить тариф
+btn-subscription-promocode = Промокод
+btn-subscription-dedicated-ip = Выделенный IP
 btn-tv-pair-confirm = 📺 Подключить
 btn-tv-pair-cancel = Отмена
 btn-tv-pair-retry = 📺 Подключить
@@ -457,28 +456,13 @@ btn-web-link-cancel = Отмена
 btn-dedicated-ip-lt = 🇱🇹 Литва
 btn-dedicated-ip-se = 🇸🇪 Швеция
 btn-dedicated-ip-nl = 🇳🇱 Нидерланды
-btn-subscription-payment-method = { gateway-type } | { $has_discount ->
-    [1] 🔥 { $price } { $currency }
-    *[0] { $price } { $currency }
-    }
-btn-subscription-pay = { $payment_method ->
-    [TELEGRAM_STARS] ⭐ Оплатить звёздами
-    *[OTHER] 💳 Оплатить
-    }
+btn-subscription-pay = Оплатить { $price_text }
 btn-ruble-support = 💬 Написать в @compono_support
-btn-subscription-get = 🎁 Получить бесплатно
-btn-subscription-back-plans = ⬅️ Назад к выбору плана
-btn-subscription-back-duration = ⬅️ Изменить длительность
-btn-subscription-back-payment-method = ⬅️ Изменить способ оплаты
-btn-subscription-back-crypto-asset = ⬅️ Изменить криптовалюту
-btn-subscription-connect = 🚀 Подключиться
-btn-subscription-duration = { $period } | { $final_amount ->
-    [0] 🎁
-    *[HAS] { $has_discount ->
-        [1] 🔥 { $final_amount }{ $currency }
-        *[0] { $final_amount }{ $currency }
-        }
-    }
+btn-subscription-get = Получить бесплатно
+btn-subscription-back-duration = ‹ Другой срок
+btn-subscription-back-payment-method = ‹ Другой способ
+btn-subscription-back-crypto-asset = ‹ Другая монета
+btn-subscription-connect = Подключиться
 
 
 # Promocodes
@@ -500,7 +484,7 @@ btn-promocode-max-days = 📅 Макс. дней
 btn-promocode-confirm = ✅ Подтвердить
 
 btn-trial-monthly-upgrade = Продолжить на 30 дней
-btn-trial-buy = 💳 Купить подписку
+btn-trial-buy = Купить подписку
 
 btn-menu-vpn-offer = 🌐 VPN для всего интернета
 

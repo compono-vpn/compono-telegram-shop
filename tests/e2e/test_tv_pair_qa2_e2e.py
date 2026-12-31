@@ -124,11 +124,14 @@ async def test_tv_link_while_waiting_for_promocode_text(env) -> None:
     shop, tv = env
     since = await send(shop, plain_start(PROMO))
     menu = (await wait_screens(shop, PROMO, since))[-1]
-    sub_btn = find_button(menu, "Подписк")
-    assert sub_btn, [b.get("text") for b in buttons(menu)]
-    after = await tap(shop, PROMO, menu, sub_btn["callback_data"])
+    more_btn = find_button(menu, "Ещё")
+    assert more_btn, [b.get("text") for b in buttons(menu)]
+    more = (await tap(shop, PROMO, menu, more_btn["callback_data"]))[-1]
+    sub_btn = find_button(more, "Подписк")
+    assert sub_btn, [b.get("text") for b in buttons(more)]
+    after = await tap(shop, PROMO, more, sub_btn["callback_data"])
     sub_screen = after[-1]
-    promo_btn = find_button(sub_screen, "промокод")
+    promo_btn = find_button(sub_screen, "Промокод")
     assert promo_btn, [b.get("text") for b in buttons(sub_screen)]
     after = await tap(shop, PROMO, sub_screen, promo_btn["callback_data"])
     print(f"[promo] input screen: {(after[-1].get('text') or '')[:120]!r}")
@@ -203,7 +206,7 @@ async def test_new_user_cancels_then_uses_the_bot(env) -> None:
     assert any("Отменено" in (s.get("text") or "") for s in after)
     since = await send(shop, plain_start(NEWBIE))
     menu = (await wait_screens(shop, NEWBIE, since))[-1]
-    assert find_button(menu, "Подписк"), [b.get("text") for b in buttons(menu)]
+    assert find_button(menu, "Поддержка"), [b.get("text") for b in buttons(menu)]
     assert not alerts(shop, t0)
     status, body = await tv.poll(token, code)
     assert body["status"] == "pending", "cancel in the bot must not touch the TV's code"

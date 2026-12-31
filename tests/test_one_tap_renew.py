@@ -9,6 +9,8 @@ from src.bot.routers.extra.goto import on_goto
 from src.bot.routers.subscription import handlers
 from src.bot.routers.subscription.handlers import (
     CHOOSE_PERIOD_KEY,
+    FROM_MENU_KEY,
+    MONTH_OFFER_KEY,
     ONE_TAP_RENEW_KEY,
     SHOW_PLANS_KEY,
     on_subscription_start,
@@ -105,6 +107,50 @@ def _start_setup(plans: list[BillingPlan], with_subscription: bool = True):
     channel = AsyncMock()
     redis_client = AsyncMock()
     return dm, billing, ntf, exp, channel, redis_client
+
+
+class TestFromTheMenu:
+    async def _start(self, key, subscription=None, plans=None):
+        dm, billing, ntf, exp, channel, redis_client = _start_setup(
+            [_billing_plan(2)] if plans is None else plans
+        )
+        dm.middleware_data[USER_KEY] = make_user(subscription=subscription)
+        with patch.object(handlers, "_select_duration", AsyncMock()) as select:
+            await unwrap_inject(on_subscription_start)(
+                {FROM_MENU_KEY: True, key: True}, dm, billing, exp, channel, ntf, redis_client
+            )
+        return dm, select
+
+    async def test_the_month_offer_goes_straight_to_the_payment_methods(self):
+        dm, select = await self._start(MONTH_OFFER_KEY, make_subscription(is_trial=True))
+
+        assert select.await_args.args[1] == 30
+        assert dm.dialog_data["purchase_type"] == PurchaseType.NEW
+        assert dm.dialog_data["plandto"]["id"] == 2
+
+    async def test_an_offer_that_is_gone_opens_the_plans(self):
+        dm, select = await self._start(MONTH_OFFER_KEY, plans=[])
+
+        select.assert_not_awaited()
+        dm.switch_to.assert_awaited_once_with(state=Subscription.PLANS)
+
+    async def test_plans_sell_a_first_purchase_or_a_change(self):
+        for subscription, expected in (
+            (None, PurchaseType.NEW),
+            (make_subscription(is_trial=True), PurchaseType.NEW),
+            (make_subscription(), PurchaseType.CHANGE),
+        ):
+            dm, _ = await self._start(SHOW_PLANS_KEY, subscription)
+
+            assert dm.dialog_data["purchase_type"] == expected
+            assert dm.dialog_data[FROM_MENU_KEY] is True
+            dm.switch_to.assert_awaited_once_with(state=Subscription.PLANS)
+
+    async def test_renew_asks_for_the_period_of_the_current_plan(self):
+        dm, _ = await self._start(CHOOSE_PERIOD_KEY, make_subscription())
+
+        assert dm.dialog_data["purchase_type"] == PurchaseType.RENEW
+        dm.switch_to.assert_awaited_once_with(state=Subscription.DURATION)
 
 
 class TestOnSubscriptionStart:

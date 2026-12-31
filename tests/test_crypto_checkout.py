@@ -130,6 +130,29 @@ class TestCheckout:
             PaymentGatewayType.TELEGRAM_STARS,
         ]
 
+    async def test_the_banner_and_the_buttons_name_what_is_paid(self, crypto):
+        billing, dm = _checkout()
+
+        async def price(currency, **_):
+            amount = "1.49" if currency == "USD" else "119"
+            return BillingPriceDetails(original_amount=amount, final_amount=amount)
+
+        billing.calculate_price.side_effect = price
+        screen = await unwrap_inject(payment_method_getter)(
+            dm, make_user(), billing, _hub(), MagicMock(), _NoIncentive()
+        )
+        assert [m["label"] for m in screen["payment_methods"]] == [
+            "СБП · 119 ₽",
+            "Telegram Stars · 119 ★",
+            "Криптовалюта · 1,49 $",
+        ]
+        assert screen["card"].label.endswith("на месяц") and screen["card"].big == "119 ₽"
+
+        await _press(on_payment_method_select, dm, billing, PaymentGatewayType.PLATEGA)
+        screen = await unwrap_inject(confirm_getter)(dm, _hub(), billing)
+        assert (screen["card"].label, screen["card"].big) == ("Оплата через СБП", "119 ₽")
+        assert screen["price_text"] == "119 ₽"
+
     async def test_one_coin_goes_straight_to_the_payment_page(self, crypto):
         billing, dm = _checkout()
         redis = AsyncMock()

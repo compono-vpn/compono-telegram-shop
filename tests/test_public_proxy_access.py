@@ -12,7 +12,7 @@ from tests.conftest import (
     make_user,
     unwrap_inject,
 )
-from tests.test_menu_getter import _call_menu_getter
+from tests.test_menu_getter import call_info_getter
 from tests.test_on_start_command import _setup
 
 
@@ -30,7 +30,7 @@ async def test_public_proxies_visible_without_paid_access(subscription):
         link="https://example.invalid",
     )
     billing = make_billing_client(tg_proxies=[proxy])
-    result = await _call_menu_getter(user=user, billing=billing)
+    result = await call_info_getter(user=user, billing=billing)
     assert result["tg_proxy_available"]
     billing.get_tg_proxies.assert_awaited_once_with(0)
 
@@ -60,7 +60,7 @@ async def test_proxy_deep_link_opens_proxies_without_trial_or_extra_prompt(paylo
 async def test_active_paid_plan_is_preserved_in_both_proxy_entry_points():
     user = make_user(subscription=make_subscription(plan_id=3))
     billing = make_billing_client()
-    await _call_menu_getter(user=user, billing=billing)
+    await call_info_getter(user=user, billing=billing)
     billing.get_tg_proxies.assert_awaited_once_with(3)
     billing.get_tg_proxies.reset_mock()
     result = await unwrap_inject(tg_proxy_getter)(

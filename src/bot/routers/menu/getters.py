@@ -6,6 +6,8 @@ from dishka.integrations.aiogram_dialog import inject
 from fluentogram import TranslatorRunner
 from loguru import logger
 
+from src.bot.menu_card import offer_card, subscription_card, trial_card
+from src.bot.plan_screen import period_phrase
 from src.bot.proxy_view import (
     build_proxy_message,
     fallback_buttons,
@@ -14,23 +16,25 @@ from src.bot.proxy_view import (
     primary_desktop_url,
     primary_phone_url,
 )
+from src.bot.routers.subscription.month_offer import month_offer
+from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
-from src.core.enums import ReferralLevel
+from src.core.enums import ReferralLevel, SubscriptionStatus
 from src.core.exceptions import MenuRenderingError
 from src.core.utils.formatters import (
     format_username_to_url,
     i18n_format_device_limit,
-    i18n_format_expire_time,
-    i18n_format_traffic_limit,
 )
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.converters import billing_settings_to_dto
 from src.models.dto import UserDto
+from src.services.channel_incentive import ChannelIncentiveService
 from src.services.experiment import ExperimentService
-from src.services.first_screen import first_screen_terms
+from src.services.first_screen import cheapest_month_price
 from src.services.referral import ReferralService
 from src.services.remnawave import RemnawaveService
 from src.services.subscription import SubscriptionService
+from src.services.trial_activation import trial_works
 
 
 @inject
@@ -42,29 +46,62 @@ async def menu_getter(
     billing: FromDishka[BillingClient],
     referral_service: FromDishka[ReferralService],
     experiment_service: FromDishka[ExperimentService],
+    channel_incentive_service: FromDishka[ChannelIncentiveService],
     remnawave_service: FromDishka[RemnawaveService],
     **kwargs: Any,
 ) -> dict[str, Any]:
     try:
-        trial_plan = await billing.get_trial_plan()
-        has_used_trial = await billing.has_used_trial(user.telegram_id)
-        trial_offer_enabled = await experiment_service.is_trial_offer_enabled(user)
         settings = billing_settings_to_dto(await billing.get_settings())
         support_username = config.bot.support_username.get_secret_value()
         ref_link = await referral_service.get_ref_link(user.referral_code)
-        support_link = format_username_to_url(support_username, i18n.get("contact-support-help"))
+        subscription = user.current_subscription
+        active = bool(subscription and subscription.is_active)
+        paid = bool(subscription and not subscription.is_trial)
 
-        is_referral_enable = settings.referral.enable
+        trial_plan = None
+        if not subscription and not await billing.has_used_trial(user.telegram_id):
+            if await experiment_service.is_trial_offer_enabled(user):
+                trial_plan = await billing.get_trial_plan()
 
-        base_data = {
-            "user_id": str(user.telegram_id),
-            "user_name": user.name,
-            "personal_discount": user.personal_discount,
-            "loyalty_discount": user.loyalty_discount,
-            "is_beta_tester": 0,
-            "support": support_link,
+        disabled = bool(subscription and subscription.get_status == SubscriptionStatus.DISABLED)
+        offer = None
+        if not paid and not trial_plan and not disabled:
+            offer = await month_offer(billing, experiment_service, channel_incentive_service, user)
+        connect_first = bool(
+            offer and active and not await trial_works(user, remnawave_service, billing)
+        )
+
+        price_from = await cheapest_month_price(billing, user.telegram_id) if trial_plan else None
+        plans_label = i18n.get("btn-menu-plans", price_from=price_from or False)
+        if active and paid:
+            plans_label = i18n.get("btn-menu-change")
+
+        if subscription:
+            card = subscription_card(subscription, offer)
+        elif trial_plan:
+            card = trial_card(trial_plan)
+        else:
+            card = offer_card(offer)
+        saw_screen(user, "menu")
+
+        return {
+            "card": card,
+            "status": subscription.get_status if subscription else None,
+            "reset_time": subscription.get_expire_time if subscription else False,
+            "trial_available": bool(trial_plan),
+            "offer_label": f"{offer.title} {period_phrase(offer.days)} · {offer.price}"
+            if offer
+            else "",
+            "offer_first": bool(offer) and not connect_first,
+            "offer_second": connect_first,
+            "plans_label": plans_label,
+            "connectable": active,
+            "renewable": bool(
+                paid and subscription and not subscription.is_unlimited and not disabled
+            ),
+            "has_device_limit": bool(active and subscription and subscription.has_devices_limit),
+            "support": format_username_to_url(support_username, i18n.get("contact-support-help")),
             "help_menu": config.help_menu_enabled,
-            "ios_app_url": SubscriptionService.build_ios_app_url(config.website_url),
             "invite": i18n.get(
                 "referral-invite-message",
                 url=ref_link,
@@ -72,61 +109,8 @@ async def menu_getter(
                 referrer_days=settings.referral.reward.config.get(ReferralLevel.FIRST, 14),
                 long_referrer_days=settings.referral.reward.long_purchase_amount or 30,
             ),
-            "has_subscription": user.has_subscription,
-            "is_app": config.bot.is_mini_app,
-            "is_referral_enable": is_referral_enable,
+            "is_referral_enable": settings.referral.enable,
         }
-
-        subscription = user.current_subscription
-        proxy_view = await load_proxy_view(billing, user)
-        base_data["tg_proxy_available"] = bool(proxy_view.proxies) or proxy_view.entitled
-
-        if not subscription:
-            trial_available = bool(not has_used_trial and trial_plan and trial_offer_enabled)
-            terms = (
-                await first_screen_terms(billing, i18n, trial_plan, user.telegram_id)
-                if trial_available
-                else {"trial_terms": False, "price_from": False}
-            )
-            base_data.update(
-                {
-                    "status": None,
-                    "is_trial": False,
-                    "trial_available": trial_available,
-                    **terms,
-                    "has_device_limit": False,
-                    "connectable": False,
-                }
-            )
-            return base_data
-
-        try:
-            base_data["is_beta_tester"] = int(await remnawave_service.is_beta_tester(subscription))
-        except Exception:
-            logger.opt(exception=True).warning(
-                f"Failed to resolve beta tester status for user '{user.telegram_id}'"
-            )
-        base_data.update(
-            {
-                "status": subscription.get_status,
-                "type": subscription.get_subscription_type,
-                "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
-                "device_limit": i18n_format_device_limit(subscription.device_limit),
-                "expire_time": i18n_format_expire_time(subscription.expire_at),
-                "is_trial": subscription.is_trial,
-                "traffic_strategy": subscription.traffic_limit_strategy,
-                "reset_time": subscription.get_expire_time,
-                "has_device_limit": subscription.has_devices_limit
-                if subscription.is_active
-                else False,
-                "connectable": subscription.is_active,
-                "is_app": False,
-                "url": SubscriptionService.build_connect_url(subscription.url, config.website_url),
-                "tg_proxy_available": bool(proxy_view.proxies) or proxy_view.entitled,
-            }
-        )
-
-        return base_data
     except Exception as exception:
         raise MenuRenderingError(str(exception)) from exception
 
@@ -234,9 +218,31 @@ async def invite_getter(
 
 
 @inject
-async def info_getter(app_config: FromDishka[AppConfig], **kwargs: Any) -> dict[str, Any]:
+async def info_getter(
+    app_config: FromDishka[AppConfig],
+    user: UserDto,
+    billing: FromDishka[BillingClient],
+    remnawave_service: FromDishka[RemnawaveService],
+    **kwargs: Any,
+) -> dict[str, Any]:
     domain = app_config.hydra_primary_domain
+    proxy_view = await load_proxy_view(billing, user)
+    is_beta_tester = 0
+    if user.current_subscription:
+        try:
+            is_beta_tester = int(await remnawave_service.is_beta_tester(user.current_subscription))
+        except Exception:
+            logger.opt(exception=True).warning(
+                f"Failed to resolve beta tester status for user '{user.telegram_id}'"
+            )
     return {
+        "user_id": str(user.telegram_id),
+        "user_name": user.name,
+        "personal_discount": user.personal_discount,
+        "loyalty_discount": user.loyalty_discount,
+        "is_beta_tester": is_beta_tester,
+        "tg_proxy_available": bool(proxy_view.proxies) or proxy_view.entitled,
+        "ios_app_url": SubscriptionService.build_ios_app_url(app_config.website_url),
         "privacy_url": f"https://{domain}/ru/privacy/",
         "terms_url": f"https://{domain}/ru/terms/",
     }

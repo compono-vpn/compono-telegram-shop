@@ -149,7 +149,7 @@ async def test_bad_tv_payload_opens_the_main_menu(env, payload: str) -> None:
     since = await send(shop, start_update(BADLINK, payload))
     screen = (await wait_screens(shop, BADLINK, since))[-1]
     assert "Подключить телевизор" not in (screen.get("text") or "")
-    assert any("Подписк" in b.get("text", "") for b in buttons(screen)), screen
+    assert any("Поддержка" in b.get("text", "") for b in buttons(screen)), screen
     assert claims(shop, mark) == []
 
 
@@ -253,4 +253,4 @@ async def test_main_menu_still_works_after_tv_question(env) -> None:
     update["update_id"] = _next()
     since = await send(shop, update)
     menu = (await wait_screens(shop, PAID, since))[-1]
-    assert any("Подписк" in b.get("text", "") for b in buttons(menu))
+    assert any("Поддержка" in b.get("text", "") for b in buttons(menu))

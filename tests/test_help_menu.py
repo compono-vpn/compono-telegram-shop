@@ -44,7 +44,7 @@ from tests.conftest import (
     make_user,
     unwrap_inject,
 )
-from tests.test_menu_getter import _call_menu_getter
+from tests.test_menu_getter import call_menu_getter
 
 PAID = make_subscription()
 TRIAL = make_subscription(plan_id=9, is_trial=True)
@@ -318,7 +318,7 @@ async def test_one_node_down_in_every_country_is_not_a_full_outage():
 async def test_the_setting_reaches_the_main_menu(enabled):
     config = make_config()
     config.help_menu_enabled = enabled
-    assert (await _call_menu_getter(config=config))["help_menu"] is enabled
+    assert (await call_menu_getter(config=config))["help_menu"] is enabled
 
 
 async def test_link_shows_the_customers_own_link_only_while_it_works():

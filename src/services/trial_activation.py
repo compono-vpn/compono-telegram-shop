@@ -47,6 +47,32 @@ def is_connected(remote_user: Any, devices: Sequence[Any]) -> bool:
     )
 
 
+async def first_monthly_plan(billing: BillingClient, telegram_id: int) -> PlanDto | None:
+    plans = [billing_plan_to_dto(p) for p in await billing.get_available_plans(telegram_id)]
+    candidates = [
+        p
+        for p in plans
+        if p.is_active and p.availability != PlanAvailability.TRIAL and p.get_duration(30)
+    ]
+    return min(candidates, key=lambda p: (p.order_index, p.id or 0), default=None)
+
+
+async def trial_works(user: UserDto, remnawave: RemnawaveService, billing: BillingClient) -> bool:
+    """True when the VPN of this trial user carried traffic or they said that it works."""
+    subscription = user.current_subscription
+    if subscription is None:
+        return False
+    try:
+        async with asyncio.timeout(3):
+            remote = await remnawave.get_user(subscription.user_remna_id)
+            return has_verified_traffic(remote) or await has_confirmed_connection(
+                billing, user.telegram_id
+            )
+    except Exception:
+        logger.warning("Could not check whether the trial works; the menu puts connecting first")
+        return False
+
+
 async def get_monthly_trial_plan(
     user: UserDto, remnawave: RemnawaveService, billing: BillingClient
 ) -> PlanDto | None:
@@ -65,15 +91,7 @@ async def get_monthly_trial_plan(
                 billing, user.telegram_id
             ):
                 return None
-            plans = [
-                billing_plan_to_dto(p) for p in await billing.get_available_plans(user.telegram_id)
-            ]
-            candidates = [
-                p
-                for p in plans
-                if p.is_active and p.availability != PlanAvailability.TRIAL and p.get_duration(30)
-            ]
-            return min(candidates, key=lambda p: (p.order_index, p.id or 0), default=None)
+            return await first_monthly_plan(billing, user.telegram_id)
     except Exception:
         logger.warning("Trial upgrade offer unavailable; keeping ordinary subscription menu")
         return None

@@ -113,7 +113,7 @@ class TestMenuDialogUnaffected:
     def test_core_user_buttons_exist(self):
         """Core end-user buttons must exist in menu regardless of admin flag."""
         # These are the key end-user buttons that must never be removed
-        core_ids = {"trial", "purchase_subscription", "info"}
+        core_ids = {"trial", "purchase_offer", "purchase_menu_plans", "info"}
         for btn_id in core_ids:
             widget = self._find_widget_by_id(menu_window, btn_id)
             assert widget is not None, (

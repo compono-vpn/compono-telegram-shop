@@ -78,58 +78,12 @@ ntf-remnashop-info =
 
 # Menu
 msg-main-menu =
-    { hdr-user-profile }
-    { frg-user }
-
-    { hdr-subscription }
     { $status ->
-    [ACTIVE]
-    { frg-subscription }
-    [EXPIRED]
-    <blockquote>
-    • Срок действия истек.
-
-    <i>{ $is_trial ->
-    [0] Ваша подписка истекла. Продлите ее, чтобы продолжить пользоваться сервисом!
-    *[1] Ваш бесплатный пробный период закончился. Оформите подписку, чтобы продолжить пользоваться сервисом!
-    }</i>
-    </blockquote>
-    [LIMITED]
-    <blockquote>
-    • Ваш трафик израсходован.
-
-    <i>{ $is_trial ->
-    [0] { $traffic_strategy ->
-        [NO_RESET] Продлите подписку, чтобы сбросить трафик и продолжить пользоваться сервисом!
-        *[RESET] Трафик будет восстановлен через { $reset_time }. Вы также можете продлить подписку, чтобы сбросить трафик.
+    [LIMITED] { $reset_time ->
+        [0] { empty }
+        *[HAS] Трафик восстановится через { $reset_time }.
         }
-    *[1] { $traffic_strategy ->
-        [NO_RESET] Оформите подписку, чтобы продолжить пользоваться сервисом!
-        *[RESET] Трафик будет восстановлен через { $reset_time }. Вы также можете оформить подписку, чтобы пользоваться сервисом без ограничений.
-        }
-    }</i>
-    </blockquote>
-    [DISABLED]
-    <blockquote>
-    • Ваша подписка отключена.
-
-    <i>Свяжитесь с поддержкой для выяснения причины!</i>
-    </blockquote>
-    *[NONE]
-    <blockquote>
-    • У вас нет оформленной подписки.
-
-    <i>{ $trial_available ->
-    [1] { $trial_terms ->
-        [0] 🎁 Для вас доступен бесплатный пробник — нажмите кнопку ниже, чтобы его получить.
-        *[HAS] 🎁 Бесплатный пробник: { $trial_terms }. Нажмите кнопку ниже.{ $price_from ->
-            [0] { empty }
-            *[HAS] { " " }Дальше VPN от { $price_from }.
-            }
-        }
-    *[0] ↘️ Для покупки доступа перейдите в меню «Подписка».
-    }</i>
-    </blockquote>
+    *[OTHER] { empty }
     }
 
 msg-menu-devices =
@@ -158,10 +112,7 @@ msg-menu-connect-link =
 
     Вставьте её в приложение VPN (например, Hiddify или v2rayNG), чтобы подключиться.
 
-msg-menu-info =
-    <b>ℹ️ Информация</b>
-
-    Ознакомьтесь с нашими юридическими документами:
+msg-menu-info = { frg-user }
 
 msg-menu-invite =
     <b>👥 Пригласить друзей</b>
@@ -1031,52 +982,8 @@ msg-notifications-system = <b>⚙️ Системные уведомления</
 
 
 # Subscription
-msg-subscription-main = <b>💳 Подписка</b>
-msg-subscription-plans =
-    <b>📦 Выберите план</b>
-
-    { $summary }
 msg-subscription-new-success = Чтобы начать пользоваться нашим сервисом, нажмите кнопку <code>`{ btn-subscription-connect }`</code> и следуйте инструкциям!
 msg-subscription-renew-success = Ваша подписка продлена на { $added_duration }.
-
-msg-subscription-details =
-    <b>{ $plan }:</b>
-    <blockquote>
-    { $description ->
-    [0] { empty }
-    *[HAS]
-    { $description }
-    }
-
-    • <b>Лимит трафика</b>: { $traffic }
-    • <b>Лимит устройств</b>: { $devices }
-    { $period ->
-    [0] { empty }
-    *[HAS] • <b>Длительность</b>: { $period }
-    }
-    { $final_amount ->
-    [0] { empty }
-    *[HAS] • <b>Стоимость</b>: { frg-payment-amount }
-    }
-    </blockquote>
-
-msg-subscription-duration = 
-    <b>⏳ Выберите длительность</b>
-
-    { msg-subscription-details }
-
-msg-subscription-payment-method =
-    { $stars_only ->
-    [1] <b>⭐ Оплата звёздами Telegram</b>
-    *[0] <b>💳 Выберите способ оплаты</b>
-    }
-
-    { msg-subscription-details }
-
-    { $stars_only ->
-    [1] { msg-ruble-payments-note }
-    *[0] { empty }
-    }
 
 msg-subscription-crypto-asset =
     <b>🪙 Выберите криптовалюту</b>
@@ -1084,23 +991,14 @@ msg-subscription-crypto-asset =
     <i>Выберите монету и сеть для оплаты. 1 USDC или 1 USDT = 1 $.</i>
 
 msg-subscription-confirm =
-    { $purchase_type ->
-    [RENEW] <b>🛒 Подтверждение продления подписки</b>
-    [CHANGE] <b>🛒 Подтверждение изменения подписки</b>
-    *[OTHER] <b>🛒 Подтверждение покупки подписки</b>
-    }
-
-    { msg-subscription-details }
-
     { $crypto_asset ->
     [0] { empty }
-    *[HAS] • <b>Оплата в</b>: { $crypto_asset }
+    *[HAS] <b>Оплата в</b>: { $crypto_asset }
 
     <i>Отправьте ровно ту сумму, что указана на странице оплаты, и в той же сети. Страница оплаты закрывается через час после создания.</i>
     }
 
     { $purchase_type ->
-    [RENEW] <i>⚠️ Текущая подписка будет <u>продлена</u> на выбранный срок.</i>
     [CHANGE] <i>⚠️ Текущая подписка будет <u>заменена</u> выбранной без пересчета оставшегося срока.</i>
     *[OTHER] { empty }
     }
@@ -1291,8 +1189,6 @@ msg-subscription-promocode-success =
     [0] Скидка применена и будет учтена при следующей покупке.
     *[1] Чтобы начать пользоваться нашим сервисом, нажмите кнопку <code>`{ btn-subscription-connect }`</code> и следуйте инструкциям!
     }
-
-msg-trial-monthly-offer = Вы уже попробовали VPN. Продолжите на 30 дней с тарифом «{ $monthly_trial_plan }». Цена с вашими скидками будет показана перед оплатой.
 
 msg-widget-card-caption = Карточка не открылась? Обновите Telegram.
 

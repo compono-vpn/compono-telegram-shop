@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import glob
 import re
 from pathlib import Path
@@ -9,8 +8,7 @@ from fluent_compiler.bundle import FluentBundle
 
 from src.infrastructure.billing.converters import billing_user_to_dto
 from src.infrastructure.billing.models import BillingUser
-
-GETTERS_PATH = Path("src/bot/routers/menu/getters.py")
+from tests.test_menu_getter import call_info_getter
 
 
 def _bundle() -> FluentBundle:
@@ -18,17 +16,6 @@ def _bundle() -> FluentBundle:
         Path(f).read_text(encoding="utf-8") for f in glob.glob("assets/translations/ru/*.ftl")
     )
     return FluentBundle.from_string("ru", text, use_isolating=False)
-
-
-def _menu_getter_base_data_keys() -> set[str]:
-    tree = ast.parse(GETTERS_PATH.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "base_data" for t in node.targets
-        ):
-            if isinstance(node.value, ast.Dict):
-                return {k.value for k in node.value.keys if isinstance(k, ast.Constant)}
-    raise AssertionError("base_data dict not found in menu getter")
 
 
 def _frg_user_externals() -> set[str]:
@@ -43,9 +30,9 @@ def test_billing_user_loyalty_discount_maps_to_dto() -> None:
     assert dto.loyalty_discount == 30
 
 
-def test_frg_user_externals_supplied_by_menu_getter() -> None:
-    missing = _frg_user_externals() - _menu_getter_base_data_keys()
-    assert not missing, f"frg-user references externals not in menu getter base_data: {missing}"
+async def test_frg_user_externals_supplied_by_the_more_screen() -> None:
+    missing = _frg_user_externals() - set(await call_info_getter())
+    assert not missing, f"frg-user references externals the getter does not give: {missing}"
 
 
 def test_frg_user_shows_loyalty_discount_when_set() -> None:

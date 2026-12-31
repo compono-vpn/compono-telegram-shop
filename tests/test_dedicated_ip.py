@@ -755,7 +755,7 @@ class TestTranslations:
         assert i18n.get("btn-dedicated-ip-lt") == "🇱🇹 Литва"
         assert i18n.get("btn-dedicated-ip-se") == "🇸🇪 Швеция"
         assert i18n.get("btn-dedicated-ip-nl") == "🇳🇱 Нидерланды"
-        assert i18n.get("btn-subscription-dedicated-ip") == "🌐 Выделенный IP"
+        assert i18n.get("btn-subscription-dedicated-ip") == "Выделенный IP"
 
     @pytest.mark.parametrize(
         "code,label", [("LT", "Литва"), ("SE", "Швеция"), ("NL", "Нидерланды")]
@@ -809,10 +809,7 @@ class TestFourthPlanOnThePlanScreen:
 
         assert [p["id"] for p in data["plans"]] == [1, 2, 3, 38]
         assert data["plans"][3]["name"] == "👑 Ультра"
-        text = data["plans_text"]
-        assert "💎 <b>Макс</b> — 499 ★/мес\n1 ТБ · 20 устройств\n" in text
-        assert text.endswith(
-            "👑 <b>Ультра</b> — 799 ★/мес\n1 ТБ · 20 устройств · личный IP (Швеция или Нидерланды)"
+        assert data["card"].rows[2:] == (
+            ("Макс", "1 ТБ", "20 устр.", "499 ★"),
+            ("Ультра", "1 ТБ", "свой IP", "799 ★"),
         )
-        # Ultra has its own colour, never the default style of the navigation buttons.
-        assert [p["style"] for p in data["plans"]] == ["success", "primary", "danger", "primary"]

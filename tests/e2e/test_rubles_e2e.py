@@ -100,16 +100,13 @@ def _labels(screen: dict[str, Any]) -> list[str]:
 async def _method_screen(shop: ShopE2E, uid: int) -> dict[str, Any]:
     plans = await open_plans(shop, uid)
     show("plans", plans)
-    assert "119 ₽/мес" in plans["text"] and "★" not in plans["text"], plans["text"]
-    # Every plan button is coloured; only «Назад» / «Главное меню» keep the default style.
-    plan_buttons = [b for b in buttons(plans) if "₽" in b.get("text", "")]
-    assert plan_buttons and all(b.get("style") for b in plan_buttons), plan_buttons
-    nav = [b for b in buttons(plans) if b.get("text") in ("⬅️ Назад", "↩️ Главное меню")]
-    assert len(nav) == 2 and not any(b.get("style") for b in nav), nav
+    assert "119 ₽" in plans["text"] and "★" not in plans["text"], plans["text"]
+    # Opened from the first screen, so the only way back is the first screen.
+    assert _labels(plans)[-1] == "Главное меню" and "‹ Назад" not in _labels(plans)
     durations = await tap(shop, plans, "Старт")
     show("durations", durations)
     labels = _labels(durations)
-    for price in ("1 месяц — 119 ₽", "3 месяца — 319 ₽", "6 месяцев — 579 ₽", "1 год — 999 ₽"):
+    for price in ("1 месяц · 119 ₽", "3 месяца · 319 ₽", "6 месяцев · 579 ₽", "1 год · 999 ₽"):
         assert any(price in label for label in labels), (price, labels)
     methods = await tap(shop, durations, "1 месяц")
     show("methods", methods)
@@ -136,11 +133,11 @@ async def test_sbp_creates_a_platega_ruble_payment(shop: ShopE2E) -> None:
     )
     pricing = shop.billing.transactions[created["ID"]]["Pricing"]
     assert pricing["final_amount"] == "119"
-    pay = next(b for b in buttons(confirm) if b.get("text") == "💳 Оплатить")
+    pay = next(b for b in buttons(confirm) if b.get("text") == "Оплатить 119 ₽")
     assert pay["url"] == f"{PLATEGA_URL}{created['ID']}"
     assert len(shop.tg.invoices) == invoices, "a Stars invoice was made for a ruble payment"
     assert RUBLE_NOTE not in (confirm.get("text") or "")
-    assert "119₽" in (confirm.get("text") or "")
+    assert "119 ₽" in (confirm.get("text") or "")
     assert not any("compono_support" in t for t in _labels(confirm))
     assert not admin_alerts(shop, started), admin_alerts(shop, started)
 
@@ -155,7 +152,7 @@ async def test_stars_still_makes_an_xtr_invoice(shop: ShopE2E) -> None:
     assert len(shop.tg.invoices) == before + 1
     invoice = shop.tg.invoices[-1]
     assert invoice["currency"] == "XTR" and invoice["prices"][0]["amount"] == 119
-    pay = next(b for b in buttons(confirm) if "Оплатить звёздами" in b.get("text", ""))
+    pay = next(b for b in buttons(confirm) if b.get("text") == "Оплатить 119 ★")
     assert pay["url"] == invoice["link"]
     await pay_with_stars(shop, STARS_BUYER, invoice)
     assert shop.billing.transactions[invoice["payload"]]["Status"] == "COMPLETED"

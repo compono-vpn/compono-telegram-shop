@@ -163,9 +163,8 @@ def assert_stars_only(screen: dict[str, Any]) -> None:
 async def open_plans(shop: ShopE2E, uid: int) -> dict[str, Any]:
     since = await send(shop, _text_update(uid, "/start"))
     menu = await wait_screen(shop, since, uid)
-    sub = await tap(shop, menu, "Подписк")
-    show(f"{uid} Подписка", sub)
-    return await tap(shop, sub, "Купить")
+    show(f"{uid} menu", menu)
+    return await tap(shop, menu, "ариф")
 
 
 def stars_checkout(shop: ShopE2E, screen: dict[str, Any], invoices_before: int) -> dict[str, Any]:
@@ -174,7 +173,7 @@ def stars_checkout(shop: ShopE2E, screen: dict[str, Any], invoices_before: int) 
     assert_stars_only(screen)
     assert RUBLE_NOTE in (screen.get("text") or "")
     by_text = {b.get("text", ""): b for b in buttons(screen)}
-    pay = next(b for t, b in by_text.items() if "Оплатить звёздами" in t)
+    pay = next(b for t, b in by_text.items() if t.startswith("Оплатить"))
     support = next(b for t, b in by_text.items() if "compono_support" in t)
     assert support["url"] == SUPPORT_URL
     assert len(shop.tg.invoices) == invoices_before + 1
@@ -243,7 +242,7 @@ async def test_plans_durations_and_checkout_are_stars_only(shop: ShopE2E) -> Non
     plans = await open_plans(shop, BUYER)
     show("plans", plans)
     assert_stars_only(plans)
-    assert "119 ★/мес" in plans["text"] and "799 ★/мес" in plans["text"]
+    assert "119 ★" in plans["text"] and "799 ★" in plans["text"]
 
     durations = await tap(shop, plans, "Старт")
     show("durations", durations)
@@ -273,8 +272,8 @@ async def test_plans_durations_and_checkout_are_stars_only(shop: ShopE2E) -> Non
 async def test_promo_code_discount_applies_to_the_stars_price(shop: ShopE2E) -> None:
     since = await send(shop, _text_update(PROMO, "/start"))
     menu = await wait_screen(shop, since, PROMO)
-    sub = await tap(shop, menu, "Подписк")
-    await tap(shop, sub, "промокод")
+    sub = await tap(shop, await tap(shop, menu, "Ещё"), "Подписк")
+    await tap(shop, sub, "Промокод")
     since = await send(shop, _text_update(PROMO, "return30"))
     done = await wait_screen(shop, since, PROMO)
     show("promo", done)
@@ -282,10 +281,10 @@ async def test_promo_code_discount_applies_to_the_stars_price(shop: ShopE2E) -> 
 
     plans = await open_plans(shop, PROMO)
     show("promo plans", plans)
-    assert "🎁 Ваша скидка 30% уже учтена" in plans["text"]
-    assert "⚡ <b>Старт</b> — 83 ★/мес" in plans["text"]
+    assert "Скидка 30% уже учтена" in plans["text"]
+    assert "<b>Старт</b> 100 ГБ · 2 устр. · 83 ★" in plans["text"]
     durations = await tap(shop, plans, "Старт")
-    assert any("1 месяц — 83 ★" in b.get("text", "") for b in buttons(durations))
+    assert any("1 месяц · 83 ★" in b.get("text", "") for b in buttons(durations))
     before = len(shop.tg.invoices)
     confirm = await tap(shop, durations, "1 месяц")
     invoice = stars_checkout(shop, confirm, before)
@@ -354,7 +353,7 @@ async def test_ultra_purchase_with_stars(shop: ShopE2E) -> None:
 async def test_ultra_owner_gets_the_country_prompt(shop: ShopE2E) -> None:
     since = await send(shop, _text_update(ULTRA_OWNER, "/start"))
     menu = await wait_screen(shop, since, ULTRA_OWNER)
-    sub = await tap(shop, menu, "Подписк")
+    sub = await tap(shop, await tap(shop, menu, "Ещё"), "Подписк")
     show("ultra sub", sub)
     prompt = await tap(shop, sub, "Выделенный IP")
     show("ultra prompt", prompt)

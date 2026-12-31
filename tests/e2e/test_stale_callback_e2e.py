@@ -212,21 +212,18 @@ async def test_start_opens_main_menu(shop: ShopE2E) -> None:
     menu = await wait_screen(shop, since)
     show("/start", menu)
     assert buttons(menu), "main menu has no keyboard"
-    assert any("Подписк" in b.get("text", "") for b in buttons(menu))
+    assert any("Поддержка" in b.get("text", "") for b in buttons(menu))
     assert not admin_alerts(shop, since)
 
 
 async def test_subscription_plans_durations_payment_methods(shop: ShopE2E) -> None:
     since = await send(shop, start_update())
     menu = await wait_screen(shop, since)
-    plans = await tap(shop, menu, "Подписк")
-    show("Подписка", plans)
-    if not any("Старт" in b.get("text", "") for b in buttons(plans)):
-        plans = await tap(shop, plans, "Купить")
-        show("Купить", plans)
+    plans = await tap(shop, menu, "ариф")
+    show("Тарифы", plans)
     durations = await tap(shop, plans, "Старт")
     show("Старт", durations)
-    assert any("1 месяц — 119" in b.get("text", "") for b in buttons(durations))
+    assert any("1 месяц · 119" in b.get("text", "") for b in buttons(durations))
     methods = await tap(shop, durations, "1 месяц")
     show("1 месяц", methods)
     texts = " ".join(b.get("text", "") for b in buttons(methods)) + (methods.get("text") or "")

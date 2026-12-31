@@ -1,4 +1,4 @@
-"""Plan list and duration list: layout of the 2026-11-18 redesign, Stars and ruble modes."""
+"""Plan list and duration list: Stars and ruble modes."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import pytest
 from fluentogram import TranslatorHub
 from fluentogram.storage import FileStorage
 
+from src.bot.banner_card import Card, TableCard
 from src.bot.plan_screen import (
     DurationRow,
     format_devices,
@@ -78,7 +79,7 @@ async def _screen(billing):
     )
 
 
-THREE = [_plan(1, "⚡️ Старт", 100, 2), _plan(2, "🚀 Про", 300, 6), _plan(3, "💎 Макс", 1024, 20)]
+THREE = [_plan(1, "⚡️ Старт", 100, 2), _plan(2, "Про", 300, 6), _plan(3, "Макс", 1024, 20)]
 
 
 async def test_plan_list_without_discount_stars_mode():
@@ -88,22 +89,17 @@ async def test_plan_list_without_discount_stars_mode():
 
     data = await _screen(billing)
 
-    assert data["plans_text"] == (
-        "<b>Выберите тариф</b>\n"
-        "\n"
-        "⚡ <b>Старт</b> — 119 ★/мес\n"
-        "100 ГБ · 2 устройства\n"
-        "\n"
-        "🚀 <b>Про</b> — 239 ★/мес\n"
-        "300 ГБ · 6 устройств\n"
-        "\n"
-        "💎 <b>Макс</b> — 399 ★/мес\n"
-        "1 ТБ · 20 устройств"
+    assert data["card"] == TableCard(
+        (
+            ("Старт", "100 ГБ", "2 устр.", "119 ★"),
+            ("Про", "300 ГБ", "6 устр.", "239 ★"),
+            ("Макс", "1 ТБ", "20 устр.", "399 ★"),
+        )
     )
     assert [p["label"] for p in data["plans"]] == [
-        "⚡ Старт · 119 ★",
-        "🚀 Про · 239 ★",
-        "💎 Макс · 399 ★",
+        "Старт · 119 ★",
+        "Про · 239 ★",
+        "Макс · 399 ★",
     ]
 
 
@@ -117,30 +113,23 @@ async def test_plan_list_with_discount_in_rubles():
 
     data = await _screen(billing)
 
-    text = data["plans_text"]
-    assert text.startswith("<b>Выберите тариф</b>\n🎁 Ваша скидка 30% уже учтена\n\n")
-    assert "⚡ <b>Старт</b> — 83 ₽/мес\n100 ГБ · 2 устройства" in text
-    assert "<s>" not in text
+    assert data["card"].note == "Скидка 30% уже учтена"
+    assert data["card"].rows[0] == ("Старт", "100 ГБ", "2 устр.", "83 ₽")
     assert [p["label"] for p in data["plans"]] == [
-        "⚡ Старт · 83 ₽",
-        "🚀 Про · 167 ₽",
-        "💎 Макс · 279 ₽",
+        "Старт · 83 ₽",
+        "Про · 167 ₽",
+        "Макс · 279 ₽",
     ]
 
 
-async def test_ultra_line_and_every_plan_button_coloured():
+async def test_ultra_names_its_own_ip():
     ultra = _plan(38, "👑 Ультра", 1024, 20)
     ultra.Tag = "ULTRA"
     billing = _billing(THREE + [ultra], {(i, 30): ("1", "1") for i in (1, 2, 3, 38)})
 
     data = await _screen(billing)
 
-    assert data["plans_text"].endswith(
-        "👑 <b>Ультра</b> — 1 ★/мес\n1 ТБ · 20 устройств · личный IP (Швеция или Нидерланды)"
-    )
-    styles = [p["style"] for p in data["plans"]]
-    # Ultra has its own colour: no plan uses the default (black) style of the navigation row.
-    assert styles == ["success", "primary", "danger", "primary"]
+    assert data["card"].rows[-1] == ("Ультра", "1 ТБ", "свой IP", "1 ★")
 
 
 async def test_the_month_price_is_taken_from_the_30_day_duration():
@@ -158,17 +147,17 @@ async def test_a_plan_without_a_30_day_duration_uses_its_shortest():
 
     data = await _screen(billing)
 
-    assert "⚡ <b>Старт</b> — 299 ★ / 3 месяца\n" in data["plans_text"]
+    assert data["plans"][0]["label"] == "Старт · 299 ★ на 3 месяца"
 
 
 async def test_a_price_lookup_failure_keeps_the_plan_without_a_price():
-    plans = [_plan(1, "⚡️ Старт", 100, 2), _plan(2, "🚀 Про", 300, 6)]
+    plans = [_plan(1, "⚡️ Старт", 100, 2), _plan(2, "Про", 300, 6)]
     billing = _billing(plans, {(1, 30): RuntimeError("billing down"), (2, 30): ("239", "239")})
 
     data = await _screen(billing)
 
-    assert "⚡ <b>Старт</b>\n100 ГБ · 2 устройства" in data["plans_text"]
-    assert [p["label"] for p in data["plans"]] == ["⚡ Старт", "🚀 Про · 239 ★"]
+    assert data["card"].rows[0] == ("Старт", "100 ГБ", "2 устр.", "")
+    assert [p["label"] for p in data["plans"]] == ["Старт", "Про · 239 ★"]
 
 
 def test_traffic_formatting():
@@ -199,8 +188,8 @@ def test_plural_forms():
 def test_duration_button_shows_saving():
     assert saving_percent(90, Decimal("299"), Decimal("119")) == 16
     assert saving_percent(30, Decimal("119"), Decimal("119")) == 0
-    assert DurationRow(90, Decimal("299"), "RUB", 16).button() == "3 месяца — 299 ₽ (−16%)"
-    assert DurationRow(30, Decimal("119"), "XTR").button() == "1 месяц — 119 ★"
+    assert DurationRow(90, Decimal("299"), "RUB", 16).button() == "3 месяца · 299 ₽ (−16%)"
+    assert DurationRow(30, Decimal("119"), "XTR").button() == "1 месяц · 119 ★"
 
 
 @pytest.mark.rubles
@@ -219,12 +208,9 @@ async def test_duration_screen_in_rubles_with_discount():
 
     data = await duration_getter(dm, make_user(), _i18n(), billing, None, incentive)
 
-    assert data["duration_text"] == (
-        "<b>Выберите срок</b>\n🎁 Ваша скидка 30% уже учтена\n\n⚡ <b>Старт</b>\n100 ГБ · 2 устройства"
-    )
+    assert data["card"] == Card("Выберите срок, скидка 30%", "Старт", "100 ГБ, 2 устройства")
     assert [d["label"] for d in data["durations"]] == [
-        "1 месяц — 83 ₽",
-        "3 месяца — 299 ₽ (−16%)",
-        "1 год — 999 ₽ (−30%)",
+        "1 месяц · 83 ₽",
+        "3 месяца · 299 ₽ (−16%)",
+        "1 год · 999 ₽ (−30%)",
     ]
-    assert data["style"] == "success"

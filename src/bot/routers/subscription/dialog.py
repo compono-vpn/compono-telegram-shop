@@ -13,15 +13,16 @@ from aiogram_dialog.widgets.kbd import (
     Url,
     WebApp,
 )
-from aiogram_dialog.widgets.style import Style, StyleCase
+from aiogram_dialog.widgets.style import Style
 from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
+from src.bot.banner_card import Card
 from src.bot.keyboards import back_main_menu_button, connect_buttons
 from src.bot.states import MainMenu, Subscription
-from src.bot.widgets import Banner, I18nFormat, IgnoreUpdate
+from src.bot.widgets import CardBanner, CardText, I18nFormat, IgnoreUpdate
 from src.core.constants import PURCHASE_PREFIX
-from src.core.enums import BannerName, PaymentGatewayType, PurchaseType
+from src.core.enums import PaymentGatewayType, PurchaseType
 from src.services.bot_payments import RUBLE_SUPPORT_URL
 
 from .getters import (
@@ -50,10 +51,11 @@ from .handlers import (
     on_trial_monthly_upgrade,
 )
 
+PAY_STYLE = Style(style=ButtonStyle.PRIMARY)
+
 subscription = Window(
-    Banner(BannerName.SUBSCRIPTION),
-    I18nFormat("msg-subscription-main"),
-    I18nFormat("msg-trial-monthly-offer", F["monthly_trial_offer"]),
+    CardBanner(Card("", "Подписка")),
+    CardText(Card("", "Подписка")),
     Row(
         Button(
             text=I18nFormat("btn-trial-monthly-upgrade"),
@@ -103,26 +105,14 @@ subscription = Window(
     getter=subscription_getter,
 )
 
-# Colour per plan comes from the getter (src/bot/plan_screen.py plan_style): every plan button is
-# coloured, only the navigation row («Назад», «Главное меню») keeps the default style.
-PLAN_BUTTON_STYLES = StyleCase(
-    styles={
-        ButtonStyle.SUCCESS.value: Style(style=ButtonStyle.SUCCESS),
-        ButtonStyle.PRIMARY.value: Style(style=ButtonStyle.PRIMARY),
-        ButtonStyle.DANGER.value: Style(style=ButtonStyle.DANGER),
-        ...: Style(style=ButtonStyle.SUCCESS),
-    },
-    selector=F["item"]["style"],
-)
-DURATION_BUTTON_STYLES = StyleCase(
-    styles={
-        ButtonStyle.SUCCESS.value: Style(style=ButtonStyle.SUCCESS),
-        ButtonStyle.PRIMARY.value: Style(style=ButtonStyle.PRIMARY),
-        ButtonStyle.DANGER.value: Style(style=ButtonStyle.DANGER),
-        ...: Style(style=ButtonStyle.SUCCESS),
-    },
-    selector=F["data"]["style"],
-)
+
+def _main_menu() -> Start:
+    return Start(
+        text=I18nFormat("btn-main-menu"),
+        id="back_main_menu",
+        state=MainMenu.MAIN,
+        mode=StartMode.RESET_STACK,
+    )
 
 
 def _nav_row(back_state: Subscription, back_id: str, back_when=None) -> Row:
@@ -133,18 +123,13 @@ def _nav_row(back_state: Subscription, back_id: str, back_when=None) -> Row:
             state=back_state,
             when=back_when,
         ),
-        Start(
-            text=I18nFormat("btn-main-menu"),
-            id="back_main_menu",
-            state=MainMenu.MAIN,
-            mode=StartMode.RESET_STACK,
-        ),
+        _main_menu(),
     )
 
 
 plans = Window(
-    Banner(BannerName.SUBSCRIPTION),
-    Format("{plans_text}"),
+    CardBanner(),
+    CardText(),
     Column(
         Select(
             text=Format("{item[label]}"),
@@ -153,18 +138,17 @@ plans = Window(
             items="plans",
             type_factory=int,
             on_click=on_plan_select,
-            style=PLAN_BUTTON_STYLES,
         ),
     ),
-    _nav_row(Subscription.MAIN, f"{PURCHASE_PREFIX}back"),
+    _nav_row(Subscription.MAIN, f"{PURCHASE_PREFIX}back", ~F["from_menu"]),
     IgnoreUpdate(),
     state=Subscription.PLANS,
     getter=plans_getter,
 )
 
 duration = Window(
-    Banner(BannerName.SUBSCRIPTION),
-    Format("{duration_text}"),
+    CardBanner(),
+    CardText(),
     Column(
         Select(
             text=Format("{item[label]}"),
@@ -173,7 +157,6 @@ duration = Window(
             items="durations",
             type_factory=int,
             on_click=on_duration_select,
-            style=DURATION_BUTTON_STYLES,
         ),
     ),
     _nav_row(Subscription.PLANS, f"{PURCHASE_PREFIX}back_plans", ~F["only_single_plan"]),
@@ -183,17 +166,12 @@ duration = Window(
 )
 
 payment_method = Window(
-    Banner(BannerName.SUBSCRIPTION),
-    I18nFormat("msg-subscription-payment-method"),
+    CardBanner(),
+    CardText(),
+    I18nFormat("msg-ruble-payments-note", F["stars_only"]),
     Column(
         Select(
-            text=I18nFormat(
-                "btn-subscription-payment-method",
-                gateway_type=F["item"]["gateway_type"],
-                price=F["item"]["price"],
-                currency=F["item"]["currency"],
-                has_discount=F["item"]["has_discount"],
-            ),
+            text=Format("{item[label]}"),
             id=f"{PURCHASE_PREFIX}select_payment_method",
             item_id_getter=lambda item: item["gateway_type"],
             items="payment_methods",
@@ -216,15 +194,15 @@ payment_method = Window(
             state=Subscription.DURATION,
             when=~F["only_single_duration"],
         ),
+        _main_menu(),
     ),
-    *back_main_menu_button,
     IgnoreUpdate(),
     state=Subscription.PAYMENT_METHOD,
     getter=payment_method_getter,
 )
 
 crypto_asset = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    CardBanner(Card("Выберите монету и сеть", "Крипта")),
     I18nFormat("msg-subscription-crypto-asset"),
     Group(
         Select(
@@ -243,32 +221,36 @@ crypto_asset = Window(
             id=f"{PURCHASE_PREFIX}back_crypto",
             state=Subscription.PAYMENT_METHOD,
         ),
+        _main_menu(),
     ),
-    *back_main_menu_button,
     IgnoreUpdate(),
     state=Subscription.CRYPTO_ASSET,
     getter=crypto_asset_getter,
 )
 
 confirm = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    CardBanner(),
+    CardText(),
     I18nFormat("msg-subscription-confirm"),
     Row(
         WebApp(
             text=I18nFormat("btn-subscription-pay"),
             url=Format("{url}"),
             id=f"{PURCHASE_PREFIX}pay_webapp",
+            style=PAY_STYLE,
             when=F["url"] & F["is_webapp"],
         ),
         Url(
             text=I18nFormat("btn-subscription-pay"),
             url=Format("{url}"),
+            style=PAY_STYLE,
             when=F["url"] & ~F["is_webapp"],
         ),
         Button(
             text=I18nFormat("btn-subscription-get"),
             id=f"{PURCHASE_PREFIX}get",
             on_click=on_get_subscription,
+            style=PAY_STYLE,
             when=F["is_free"],
         ),
     ),
@@ -299,15 +281,15 @@ confirm = Window(
             state=Subscription.DURATION,
             when=F["only_single_gateway"] & ~F["only_single_duration"] | F["is_free"],
         ),
+        _main_menu(),
     ),
-    *back_main_menu_button,
     IgnoreUpdate(),
     state=Subscription.CONFIRM,
     getter=confirm_getter,
 )
 
 success_payment = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    CardBanner(Card("", "Оплачено")),
     I18nFormat("msg-subscription-success"),
     Row(
         *connect_buttons,
@@ -319,7 +301,7 @@ success_payment = Window(
 )
 
 success_trial = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    CardBanner(Card("Пробный период", "Включён", "осталось подключить устройство")),
     I18nFormat("msg-subscription-trial"),
     Row(
         *connect_buttons,
@@ -338,7 +320,7 @@ success_trial = Window(
 )
 
 failed = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    CardBanner(Card("", "Ошибка")),
     I18nFormat("msg-subscription-failed"),
     *back_main_menu_button,
     IgnoreUpdate(),
@@ -346,16 +328,15 @@ failed = Window(
 )
 
 PROXY_CONNECT_STYLE = Style(style=ButtonStyle.SUCCESS)
-PROXY_PAY_STYLE = Style(style=ButtonStyle.PRIMARY)
 
 proxy_confirm = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    CardBanner(Card("Прокси для Telegram", "Pro", "на 30 дней")),
     I18nFormat("msg-proxy-confirm"),
     Url(
         text=I18nFormat("btn-proxy-pay"),
         url=Format("{url}"),
         id=f"{PURCHASE_PREFIX}proxy_pay",
-        style=PROXY_PAY_STYLE,
+        style=PAY_STYLE,
     ),
     Url(
         text=I18nFormat("btn-ruble-support"),
@@ -373,7 +354,7 @@ proxy_confirm = Window(
 )
 
 proxy_success = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    CardBanner(Card("Прокси для Telegram", "Готово")),
     Format("{proxy_message}"),
     Url(
         text=I18nFormat("btn-proxy-pro"),
@@ -407,7 +388,7 @@ proxy_success = Window(
 )
 
 promocode = Window(
-    Banner(BannerName.PROMOCODE),
+    CardBanner(Card("", "Промокод")),
     I18nFormat("msg-subscription-promocode"),
     MessageInput(func=on_promocode_input),
     Row(
@@ -423,7 +404,7 @@ promocode = Window(
 )
 
 promocode_success = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    CardBanner(Card("Промокод", "Активирован")),
     I18nFormat("msg-subscription-promocode-success"),
     Row(
         *connect_buttons,

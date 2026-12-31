@@ -66,9 +66,10 @@ from src.services.payment_nudge import (
 from src.services.remnawave import RemnawaveService
 from src.services.stars_invoice import create_stars_invoice_link
 from src.services.subscription import SubscriptionService
-from src.services.trial_activation import get_monthly_trial_plan
+from src.services.trial_activation import first_monthly_plan, get_monthly_trial_plan
 
 from .checkout_experiments import build_checkout_context, track_checkout_event
+from .getters import FROM_MENU_KEY
 
 PAYMENT_CACHE_KEY = "payment_cache"
 CURRENT_DURATION_KEY = "selected_duration"
@@ -77,6 +78,8 @@ CRYPTO_ASSET_KEY = "selected_crypto_asset"
 ONE_TAP_RENEW_KEY = "one_tap_renew"
 CHOOSE_PERIOD_KEY = "choose_period"
 SHOW_PLANS_KEY = "show_plans"
+MONTH_OFFER_KEY = "month_offer"
+MONTH_OFFER_DAYS = 30
 # A crypto payment page closes after an hour, but billing keeps the payment open longer for money
 # that is already on its way.
 CRYPTO_PAGE_REUSE = timedelta(minutes=45)
@@ -484,9 +487,36 @@ async def on_subscription_start(
     redis_client: FromDishka[Redis],
 ) -> None:
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
+    from_menu = bool((start_data or {}).get(FROM_MENU_KEY))
 
-    if (start_data or {}).get(SHOW_PLANS_KEY) and user.current_subscription:
-        dialog_manager.dialog_data["purchase_type"] = PurchaseType.CHANGE
+    if from_menu:
+        logger.info(f"{log(user)} Opened subscription plans menu")
+        dialog_manager.dialog_data[FROM_MENU_KEY] = True
+
+    if (start_data or {}).get(MONTH_OFFER_KEY):
+        plan = await first_monthly_plan(billing, user.telegram_id)
+        dialog_manager.dialog_data["purchase_type"] = PurchaseType.NEW
+        if plan is None:
+            await dialog_manager.switch_to(state=Subscription.PLANS)
+            return
+        DialogDataAdapter(dialog_manager).save(plan)
+        await _select_duration(
+            dialog_manager,
+            MONTH_OFFER_DAYS,
+            billing=billing,
+            experiment_service=experiment_service,
+            channel_incentive_service=channel_incentive_service,
+            notification_service=notification_service,
+            redis_client=redis_client,
+        )
+        return
+
+    if (start_data or {}).get(SHOW_PLANS_KEY) and (user.current_subscription or from_menu):
+        subscription = user.current_subscription
+        first_purchase = from_menu and (subscription is None or subscription.is_trial)
+        dialog_manager.dialog_data["purchase_type"] = (
+            PurchaseType.NEW if first_purchase else PurchaseType.CHANGE
+        )
         await dialog_manager.switch_to(state=Subscription.PLANS)
         return
 
