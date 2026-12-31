@@ -13,6 +13,7 @@ from src.__version__ import __version__
 from src.api.endpoints import TelegramWebhookEndpoint
 from src.core.config.app import AppConfig
 from src.core.enums import SystemNotificationType
+from src.core.i18n.texts import load_texts
 from src.core.metrics import BOT_INFO
 from src.core.utils.message_payload import MessagePayload
 from src.services.command import CommandService
@@ -58,6 +59,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             ),
         )
 
+    load_texts()
     await command_service.setup()
     await telegram_webhook_endpoint.startup()
 

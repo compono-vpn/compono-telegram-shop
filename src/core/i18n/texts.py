@@ -35,6 +35,11 @@ def _hub() -> TranslatorHub:
     )
 
 
+def load_texts() -> None:
+    """Reading every language takes seconds: at startup, not on a customer's first tap."""
+    _hub()
+
+
 def use_language(locale: Optional[str]) -> None:
     _language.set(locale or SOURCE.value)
 

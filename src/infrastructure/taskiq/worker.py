@@ -6,6 +6,7 @@ from taskiq_redis import RedisStreamBroker
 from src.bot.dispatcher import create_bg_manager_factory, create_dispatcher, setup_dispatcher
 from src.core.config import AppConfig
 from src.core.constants import TASKIQ_WORKER_METRICS_PORT
+from src.core.i18n.texts import load_texts
 from src.core.logger import setup_logger
 from src.core.metrics import start_metrics_server
 from src.infrastructure.di import create_container
@@ -22,6 +23,7 @@ _kafka_consumers: list[object] = []
 
 def worker() -> RedisStreamBroker:
     setup_logger()
+    load_texts()
 
     config = AppConfig.get()
     dispatcher = create_dispatcher(config=config)
