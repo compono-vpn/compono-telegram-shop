@@ -1,3 +1,5 @@
+from typing import Any
+
 from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
@@ -20,8 +22,9 @@ from magic_filter import F
 from src.bot.keyboards import back_main_menu_button, connect_buttons
 from src.bot.states import MainMenu, Subscription
 from src.bot.widgets import CardBanner, CardText, I18nFormat, IgnoreUpdate
+from src.bot.widgets.support import person_row
 from src.core.constants import PURCHASE_PREFIX
-from src.core.enums import PaymentGatewayType, PurchaseType
+from src.core.enums import PaymentGatewayType, PurchaseType, SupportTopic
 from src.services.bot_payments import RUBLE_SUPPORT_URL
 
 from .getters import (
@@ -51,6 +54,17 @@ from .handlers import (
 )
 
 PAY_STYLE = Style(style=ButtonStyle.PRIMARY)
+
+
+def _ruble_support_row(name: str, when: Any) -> Row:
+    return person_row(
+        f"{PURCHASE_PREFIX}{name}",
+        RUBLE_SUPPORT_URL,
+        text="btn-ruble-support",
+        topic=SupportTopic.PAY,
+        when=when,
+    )
+
 
 subscription = Window(
     CardBanner("subscription"),
@@ -178,14 +192,7 @@ payment_method = Window(
             on_click=on_payment_method_select,
         ),
     ),
-    Row(
-        Url(
-            text=I18nFormat("btn-ruble-support"),
-            url=Format(RUBLE_SUPPORT_URL),
-            id=f"{PURCHASE_PREFIX}ruble_support_method",
-            when=F["stars_only"],
-        ),
-    ),
+    _ruble_support_row("ruble_support_method", F["stars_only"]),
     Row(
         SwitchTo(
             text=I18nFormat("btn-subscription-back-duration"),
@@ -253,14 +260,7 @@ confirm = Window(
             when=F["is_free"],
         ),
     ),
-    Row(
-        Url(
-            text=I18nFormat("btn-ruble-support"),
-            url=Format(RUBLE_SUPPORT_URL),
-            id=f"{PURCHASE_PREFIX}ruble_support_confirm",
-            when=F["show_ruble_note"],
-        ),
-    ),
+    _ruble_support_row("ruble_support_confirm", F["show_ruble_note"]),
     Row(
         SwitchTo(
             text=I18nFormat("btn-subscription-back-crypto-asset"),
@@ -337,12 +337,7 @@ proxy_confirm = Window(
         id=f"{PURCHASE_PREFIX}proxy_pay",
         style=PAY_STYLE,
     ),
-    Url(
-        text=I18nFormat("btn-ruble-support"),
-        url=Format(RUBLE_SUPPORT_URL),
-        id=f"{PURCHASE_PREFIX}ruble_support_proxy",
-        when=F["stars_only"],
-    ),
+    _ruble_support_row("ruble_support_proxy", F["stars_only"]),
     Cancel(
         text=I18nFormat("btn-back"),
         id=f"{PURCHASE_PREFIX}proxy_back",

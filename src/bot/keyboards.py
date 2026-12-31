@@ -9,6 +9,7 @@ from magic_filter import F
 
 from src.bot.states import DashboardUser, MainMenu, Subscription
 from src.bot.widgets.i18n_format import I18nFormat
+from src.core.config import AppConfig
 from src.core.constants import (
     CANCEL_SURVEY_PREFIX,
     DEDICATED_IP_PREFIX,
@@ -22,6 +23,7 @@ from src.core.constants import (
     REPOSITORY,
     SETUP_CHECKIN_PREFIX,
     SOURCE_SURVEY_PREFIX,
+    SUPPORT_PREFIX,
     T_ME,
 )
 from src.core.enums import (
@@ -30,6 +32,7 @@ from src.core.enums import (
     PurchaseType,
     SetupCheckinAnswer,
     SourceSurveyAnswer,
+    SupportTopic,
 )
 from src.core.utils.formatters import format_username_to_url
 from src.services.bot_payments import RUBLE_SUPPORT_URL
@@ -171,14 +174,24 @@ def get_rules_keyboard() -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def get_contact_support_keyboard(username: str, text: str) -> InlineKeyboardMarkup:
+def support_callback(topic: SupportTopic) -> str:
+    return f"{SUPPORT_PREFIX}{topic}"
+
+
+def support_button(
+    config: AppConfig, topic: SupportTopic, text: str, *, label: str = "btn-contact-support"
+) -> InlineKeyboardButton:
+    if config.support_desk_enabled:
+        return InlineKeyboardButton(text=label, callback_data=support_callback(topic))
+    username = config.bot.support_username.get_secret_value()
+    return InlineKeyboardButton(text=label, url=format_username_to_url(username, text))
+
+
+def get_contact_support_keyboard(
+    config: AppConfig, topic: SupportTopic, text: str
+) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.row(
-        InlineKeyboardButton(
-            text="btn-contact-support",
-            url=format_username_to_url(username, text),
-        ),
-    )
+    builder.row(support_button(config, topic, text))
     return builder.as_markup()
 
 
@@ -268,7 +281,9 @@ def get_payment_nudge_keyboard(
     return builder.as_markup()
 
 
-def get_crypto_payment_keyboard(outcome: str, payment_url: str) -> InlineKeyboardMarkup:
+def get_crypto_payment_keyboard(
+    outcome: str, payment_url: str, *, desk: bool = False
+) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if outcome == "underpaid" and payment_url:
         builder.row(InlineKeyboardButton(text="btn-crypto-pay-rest", url=payment_url))
@@ -279,7 +294,12 @@ def get_crypto_payment_keyboard(outcome: str, payment_url: str) -> InlineKeyboar
                 callback_data=f"{GOTO_PREFIX}{Subscription.MAIN.state}",
             )
         )
-    builder.row(InlineKeyboardButton(text="btn-ruble-support", url=RUBLE_SUPPORT_URL))
+    target = (
+        {"callback_data": support_callback(SupportTopic.PAY)}
+        if desk
+        else {"url": RUBLE_SUPPORT_URL}
+    )
+    builder.row(InlineKeyboardButton(text="btn-ruble-support", **target))
     return builder.as_markup()
 
 
@@ -335,10 +355,12 @@ def get_dedicated_ip_keyboard() -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def get_setup_reminder_keyboard(connect_url: str, support_url: str) -> InlineKeyboardMarkup:
+def get_setup_reminder_keyboard(
+    connect_url: str, support: InlineKeyboardButton
+) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.row(InlineKeyboardButton(text="btn-notification-connect", url=connect_url))
-    builder.row(InlineKeyboardButton(text="btn-contact-support", url=support_url))
+    builder.row(support)
     return builder.as_markup()
 
 

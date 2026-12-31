@@ -5,6 +5,7 @@ btn-help-link = 🔗 Не відкривається посилання
 btn-help-website = 🌍 Покупка на сайті
 btn-help-dedicated-ip = 🌐 Виділений IP
 btn-help-person = 👤 Написати людині
+btn-help-reply = ✍️ Відповісти
 btn-help-solved = ✅ Допомогло
 btn-help-guide = 🚀 Відкрити інструкцію
 btn-help-plans = 💳 Вибрати тариф
@@ -153,6 +154,20 @@ msg-help-solved =
     <b>✅ Чудово!</b>
 
     Якщо ще щось знадобиться, допомога завжди тут.
+msg-help-person =
+    <b>👤 Напишіть нам</b>
+
+    Опишіть, що сталося, прямо в цьому чаті. Можна додати скриншот або чек.
+
+    Вам відповість людина, відповідь надійде сюди ж.
+
+help-support-write = Напишіть відповідь прямо в цьому чаті. Можна додати скриншот або чек.
+help-support-received = ✅ Повідомлення отримано. Відповідь надійде сюди. Хочете щось додати? Просто напишіть ще.
+help-support-unsupported = Сюди можна надіслати текст, зображення або PDF до 5 МБ.
+help-support-too-many = ⚠️ Це повідомлення не надіслано: забагато повідомлень поспіль. Спробуйте пізніше.
+help-support-failed = ⚠️ Повідомлення не надіслано. Спробуйте ще раз або напишіть на support@componovpn.com.
+help-support-reply = 💬 Відповідь підтримки
+
 help-person-general = Вітаю! Мені потрібна допомога.
 help-person-topic =
     Вітаю! Мені потрібна допомога: { $topic }.
@@ -164,6 +179,9 @@ help-topic-pay = не вдається оплатити
 help-topic-link = не відкривається посилання
 help-topic-website = покупка на сайті
 help-topic-dedicated-ip = виділений IP
+help-topic-refund = повернення коштів
+help-topic-points = виведення балів
+help-topic-general = інше питання
 help-until = до { $date }
 help-until-unlimited = без обмеження строку
 help-plan-none = немає

@@ -16,7 +16,7 @@ from src.infrastructure.billing import BillingClient
 from src.infrastructure.taskiq.tasks.setup_followups import (
     CHECKIN_DEDUP_KEY,
     KIND_SETUP_CHECKIN,
-    support_url,
+    setup_support_button,
 )
 from src.models.dto import UserDto
 from src.services.subscription import SubscriptionService
@@ -81,7 +81,9 @@ async def on_setup_checkin_answer(
             if subscription
             else config.website_url
         )
-        markup = get_setup_reminder_keyboard(connect_url, support_url(config, user.language))
+        markup = get_setup_reminder_keyboard(
+            connect_url, setup_support_button(config, user.language)
+        )
 
     if isinstance(callback.message, Message):
         await callback.message.edit_text(

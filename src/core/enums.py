@@ -164,6 +164,18 @@ class UserNotificationType(UpperStrEnum):  # == UserNotificationDto
     SETUP_CHECKIN = auto()
 
 
+class SupportTopic(StrEnum):
+    CONNECT = "connect"
+    PAID = "paid"
+    PAY = "pay"
+    LINK = "link"
+    WEBSITE = "website"
+    DEDICATED_IP = "dedicated-ip"
+    REFUND = "refund"
+    POINTS = "points"
+    GENERAL = "general"
+
+
 class SetupCheckinAnswer(UpperStrEnum):
     CONNECTED = auto()
     NOT_CONNECTED = auto()

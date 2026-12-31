@@ -141,7 +141,7 @@ async def menu_getter(
             "guide": bool(active and connection.used and not (more and connection.has_room)),
             "has_device_limit": bool(active and subscription and subscription.has_devices_limit),
             "support": format_username_to_url(support_username, i18n.get("contact-support-help")),
-            "help_menu": config.help_menu_enabled,
+            "help_menu": config.help_menu_enabled or config.support_desk_enabled,
             "invite": i18n.get(
                 "referral-invite-message",
                 url=ref_link,

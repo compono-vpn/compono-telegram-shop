@@ -815,6 +815,16 @@ class BillingClient:
     # User reminders (durable claims and answers)
     # ------------------------------------------------------------------ #
 
+    async def send_support_message(self, **message: Any) -> bool:
+        """True when the customer already has an open ticket."""
+        data = await self._direct_request("POST", "/support/messages", json=message)
+        return bool(data["waiting"])
+
+    async def report_support_delivery(self, message_id: int, delivery: str) -> None:
+        await self._direct_request(
+            "POST", f"/support/messages/{message_id}/delivery", json={"delivery": delivery}
+        )
+
     async def active_customer_ids(self) -> list[int]:
         """Telegram ids of everyone with an active plan who has not blocked the bot."""
         data = await self._direct_request(

@@ -34,10 +34,9 @@ from src.bot.routers.subscription.month_offer import MonthOffer, month_offer
 from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
 from src.core.constants import API_V1
-from src.core.enums import PurchaseType, SubscriptionStatus
+from src.core.enums import PurchaseType, SubscriptionStatus, SupportTopic
 from src.core.i18n.texts import choose_language, speaking, t
 from src.core.utils.formatters import format_user_log as log
-from src.core.utils.formatters import format_username_to_url
 from src.infrastructure.billing import BillingClient, billing_price_details_to_dto
 from src.infrastructure.billing.client import BillingClientError
 from src.infrastructure.billing.converters import (
@@ -62,6 +61,7 @@ from src.services.referral import ReferralService
 from src.services.remnawave import RemnawaveService
 from src.services.settings import SettingsService
 from src.services.subscription import SubscriptionService
+from src.services.support_desk import support_link
 from src.services.trial_activation import Connection, load_connection
 from src.services.user import UserService
 
@@ -192,6 +192,7 @@ async def app_words(
 async def me(
     user: CurrentUser,
     config: FromDishka[AppConfig],
+    bot: FromDishka[Bot],
     billing: FromDishka[BillingClient],
     experiment_service: FromDishka[ExperimentService],
     channel_incentive_service: FromDishka[ChannelIncentiveService],
@@ -247,8 +248,8 @@ async def me(
             (primary_phone_url(proxy) or primary_desktop_url(proxy)) if proxy.entitled else ""
         )
         or (free_url(proxy) if proxy.personal_loaded else ""),
-        "support_url": format_username_to_url(
-            config.bot.support_username.get_secret_value(), i18n.get("contact-support-help")
+        "support_url": await support_link(
+            config, bot, SupportTopic.GENERAL, i18n.get("contact-support-help")
         ),
         "invite": {
             "url": await referral_service.get_ref_link(user.referral_code),

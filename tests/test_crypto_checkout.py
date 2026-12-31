@@ -22,6 +22,7 @@ from src.bot.routers.subscription.handlers import (
     on_payment_method_select,
 )
 from src.bot.states import Subscription
+from src.core.config import AppConfig
 from src.core.constants import GOTO_PREFIX
 from src.core.enums import PaymentGatewayType
 from src.infrastructure.billing.models import BillingPriceDetails
@@ -252,7 +253,10 @@ async def _deliver(payload, user, error=None):
     notifications = AsyncMock()
     notifications.notify_user.side_effect = error
     users = SimpleNamespace(get=AsyncMock(return_value=user))
-    services = {UserService: users, NotificationService: notifications}
+    config = SimpleNamespace(support_desk_enabled=False)
+    services = {
+        UserService: users, NotificationService: notifications, AppConfig: config
+    }
     request = SimpleNamespace(get=AsyncMock(side_effect=services.__getitem__))
     container = MagicMock()
     container.return_value.__aenter__ = AsyncMock(return_value=request)

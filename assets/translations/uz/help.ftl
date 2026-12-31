@@ -5,6 +5,7 @@ btn-help-link = 🔗 Havola ochilmayapti
 btn-help-website = 🌍 Saytdagi xarid
 btn-help-dedicated-ip = 🌐 Shaxsiy IP
 btn-help-person = 👤 Operatorga yozish
+btn-help-reply = ✍️ Javob yozish
 btn-help-solved = ✅ Yordam berdi
 btn-help-guide = 🚀 Qoʻllanmani ochish
 btn-help-plans = 💳 Tarif tanlash
@@ -153,6 +154,20 @@ msg-help-solved =
     <b>✅ Ajoyib!</b>
 
     Yana biror narsa kerak boʻlsa, yordam doim shu yerda.
+msg-help-person =
+    <b>👤 Bizga yozing</b>
+
+    Nima boʻlganini shu chatning oʻzida yozing. Skrinshot yoki chekni ham yuborishingiz mumkin.
+
+    Sizga operator javob beradi, javob shu yerga keladi.
+
+help-support-write = Javobingizni shu chatning oʻzida yozing. Skrinshot yoki chekni ham yuborishingiz mumkin.
+help-support-received = ✅ Xabar qabul qilindi. Javob shu yerga keladi. Yana biror narsa qoʻshmoqchimisiz? Shunchaki yozing.
+help-support-unsupported = Bu yerga matn, rasm yoki 5 MB gacha PDF yuborish mumkin.
+help-support-too-many = ⚠️ Bu xabar yuborilmadi: ketma-ket juda koʻp xabar yozildi. Keyinroq urinib koʻring.
+help-support-failed = ⚠️ Xabar yuborilmadi. Qayta urinib koʻring yoki support@componovpn.com manziliga yozing.
+help-support-reply = 💬 Qoʻllab-quvvatlash javobi
+
 help-person-general = Assalomu alaykum! Menga yordam kerak.
 help-person-topic =
     Assalomu alaykum! Menga yordam kerak: { $topic }.
@@ -164,6 +179,9 @@ help-topic-pay = toʻlab boʻlmayapti
 help-topic-link = havola ochilmayapti
 help-topic-website = saytdagi xarid
 help-topic-dedicated-ip = shaxsiy IP
+help-topic-refund = pulni qaytarish
+help-topic-points = ballarni yechib olish
+help-topic-general = boshqa savol
 help-until = { $date }gacha
 help-until-unlimited = muddatsiz
 help-plan-none = yoʻq

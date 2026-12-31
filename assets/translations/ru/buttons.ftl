@@ -19,6 +19,7 @@ btn-channel-confirm = ✅ Подтвердить
 btn-notification-close = ❌ Закрыть
 btn-notification-connect = 🚀 Подключиться к VPN
 btn-contact-support = 📩 Перейти в поддержку
+btn-support-open = Открыть и ответить
 
 btn-squad-choice = { $selected -> 
     [1] 🔘
@@ -459,7 +460,7 @@ btn-dedicated-ip-lt = 🇱🇹 Литва
 btn-dedicated-ip-se = 🇸🇪 Швеция
 btn-dedicated-ip-nl = 🇳🇱 Нидерланды
 btn-subscription-pay = Оплатить { $price_text }
-btn-ruble-support = 💬 Написать в @compono_support
+btn-ruble-support = 💬 Написать человеку
 btn-subscription-get = Получить бесплатно
 btn-subscription-back-duration = ‹ Другой срок
 btn-subscription-back-payment-method = ‹ Другой способ

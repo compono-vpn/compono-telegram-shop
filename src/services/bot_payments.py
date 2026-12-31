@@ -3,7 +3,7 @@
 Telegram Stars is always offered. Ruble gateways (Platega SBP and the other ruble gateways the bot
 offered before v0.61.5) are offered next to Stars while APP_BOT_RUBLE_PAYMENTS is on (the default,
 owner decision 2026-11-18). With it off the bot sells for Telegram Stars only (bot terms 6.2) and
-points people who want rubles to @compono_support. Crypto through Plaidly is offered after them
+points people who want rubles to support. Crypto through Plaidly is offered after them
 while APP_BOT_CRYPTO_PAYMENTS is on (off by default, COM-232), in the coins APP_BOT_CRYPTO_ASSETS
 lists. The other crypto gateways and TON never appear in the bot checkout, whatever billing's
 is_active flag says.

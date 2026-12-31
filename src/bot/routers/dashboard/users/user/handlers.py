@@ -17,7 +17,7 @@ from src.bot.keyboards import get_contact_support_keyboard
 from src.bot.states import DashboardUser
 from src.core.config import AppConfig
 from src.core.constants import USER_KEY
-from src.core.enums import SubscriptionStatus, UserRole
+from src.core.enums import SubscriptionStatus, SupportTopic, UserRole
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.message_payload import MessagePayload
 from src.core.utils.time import datetime_now
@@ -879,8 +879,7 @@ async def on_send(
 
     if is_double_click(dialog_manager, key="message_confirm", cooldown=5):
         text = i18n.get("contact-support-help")
-        support_username = config.bot.support_username.get_secret_value()
-        payload["reply_markup"] = get_contact_support_keyboard(support_username, text)
+        payload["reply_markup"] = get_contact_support_keyboard(config, SupportTopic.GENERAL, text)
 
         message = await notification_service.notify_user(
             user=target_user,

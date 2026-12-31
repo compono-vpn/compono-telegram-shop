@@ -12,7 +12,7 @@ from loguru import logger
 from src.bot.keyboards import get_contact_support_keyboard
 from src.bot.states import Help
 from src.core.config.app import AppConfig
-from src.core.enums import Command
+from src.core.enums import Command, SupportTopic
 from src.core.utils.formatters import affiliate_link
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.message_payload import MessagePayload
@@ -65,13 +65,12 @@ async def on_paysupport_command(
     logger.info(f"{log(user)} Call 'paysupport' command")
 
     text = i18n.get("contact-support-paysupport")
-    support_username = config.bot.support_username.get_secret_value()
 
     await notification_service.notify_user(
         user=user,
         payload=MessagePayload.not_deleted(
             i18n_key="ntf-command-paysupport",
-            reply_markup=get_contact_support_keyboard(support_username, text),
+            reply_markup=get_contact_support_keyboard(config, SupportTopic.REFUND, text),
         ),
     )
 
@@ -88,7 +87,7 @@ async def on_help_command(
 ) -> None:
     logger.info(f"{log(user)} Call 'help' command")
 
-    if config.help_menu_enabled:
+    if config.help_menu_enabled or config.support_desk_enabled:
         await dialog_manager.start(
             state=Help.MAIN,
             mode=StartMode.RESET_STACK,
@@ -97,13 +96,12 @@ async def on_help_command(
         return
 
     text = i18n.get("contact-support-help")
-    support_username = config.bot.support_username.get_secret_value()
 
     await notification_service.notify_user(
         user=user,
         payload=MessagePayload.not_deleted(
             i18n_key="ntf-command-help",
-            reply_markup=get_contact_support_keyboard(support_username, text),
+            reply_markup=get_contact_support_keyboard(config, SupportTopic.GENERAL, text),
         ),
     )
 

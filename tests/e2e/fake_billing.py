@@ -56,6 +56,7 @@ class FakeBilling:
         # contract answers it from ``tv_codes`` (code -> {"tg": id or None}).
         self.tv_pair_api: str | None = None
         self.tv_codes: dict[str, dict[str, Any]] = {}
+        self.support_messages: list[dict[str, Any]] = []
         self.port = 0
         self._runner: web.AppRunner | None = None
 
@@ -280,6 +281,10 @@ class FakeBilling:
 
         if method == "POST" and route == "/tv-pair/claim":
             return await self._tv_pair_claim(request, body or {})
+        if method == "POST" and route == "/support/messages":
+            waiting = any(m["telegram_id"] == body["telegram_id"] for m in self.support_messages)
+            self.support_messages.append(body)
+            return web.json_response({"ticket_id": 7, "waiting": waiting})
         if method == "GET" and route == "/settings":
             return web.json_response(self._settings())
         if method == "GET" and route == "/settings/default-currency":

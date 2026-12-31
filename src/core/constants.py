@@ -37,6 +37,9 @@ SOURCE_SURVEY_PREFIX: Final[str] = "sq:"
 PAYMENT_NUDGE_PREFIX: Final[str] = "pn:"
 RECOVERY_OFFER_PREFIX: Final[str] = "ro:"
 DEDICATED_IP_PREFIX: Final[str] = "dip:"
+SUPPORT_PREFIX: Final[str] = "support:"
+SUPPORT_REPLY: Final[str] = "support:reply"
+SUPPORT_CHAT_KEY: Final[str] = "support_chat"
 OUTAGE_NOTICE_PREFIX: Final[str] = "out:"
 # TV pairing (COM-202): /start tv-<CODE> deep link from the TV's QR code, then the
 # confirm button tvp:<CODE> and the cancel button tvx.

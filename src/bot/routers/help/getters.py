@@ -1,6 +1,6 @@
 import asyncio
 from enum import StrEnum
-from typing import Any
+from typing import Any, Optional
 
 from aiogram_dialog import DialogManager
 from dishka import FromDishka
@@ -8,7 +8,9 @@ from dishka.integrations.aiogram_dialog import inject
 from fluentogram import TranslatorRunner
 
 from src.bot.plan_screen import plan_label
+from src.bot.widgets.support import SUPPORT_DATA_KEY, support_context
 from src.core.config import AppConfig
+from src.core.enums import SupportTopic
 from src.core.utils.formatters import format_username_to_url
 from src.infrastructure.billing import BillingClient
 from src.models.dto import UserDto
@@ -81,17 +83,24 @@ def _topic_data(
 
 
 async def _plan_view(
-    user: UserDto, billing: BillingClient, i18n: TranslatorRunner
-) -> tuple[str, bool, str]:
-    """Which plan text to show, whether buying may be offered, and the line for the person."""
+    user: UserDto, billing: BillingClient
+) -> tuple[str, bool, Optional[PaymentState]]:
+    """Which plan text to show, whether buying may be offered, and the payment if checked."""
     state = plan_state(user.current_subscription)
     if state in WORKING_PLANS:
-        return state.value, False, ""
+        return state.value, False, None
     payment = await check_payment(billing, user.telegram_id, user.current_subscription)
-    extra = i18n.get("help-extra-payment", state=payment.value)
     if payment in DO_NOT_PAY_AGAIN:
-        return payment.value, False, extra
-    return state.value, state != PlanState.DISABLED, extra
+        return payment.value, False, payment
+    return state.value, state != PlanState.DISABLED, payment
+
+
+def _payment_line(i18n: TranslatorRunner, payment: Optional[PaymentState]) -> str:
+    return i18n.get("help-extra-payment", state=payment.value) if payment else ""
+
+
+def _payment_check(payment: Optional[PaymentState]) -> str:
+    return f"payment: {payment}" if payment else ""
 
 
 @inject
@@ -101,6 +110,7 @@ async def main_getter(
     i18n: FromDishka[TranslatorRunner],
     **kwargs: Any,
 ) -> dict[str, Any]:
+    dialog_manager.dialog_data[SUPPORT_DATA_KEY] = support_context(SupportTopic.GENERAL)
     return {"person_url": _person_url(config, i18n.get("help-person-general"))}
 
 
@@ -114,12 +124,16 @@ async def connect_getter(
     remnawave_service: FromDishka[RemnawaveService],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    (view, may_buy, payment_line), servers = await asyncio.gather(
-        _plan_view(user, billing, i18n), check_servers(remnawave_service)
+    (view, may_buy, payment), servers = await asyncio.gather(
+        _plan_view(user, billing), check_servers(remnawave_service)
     )
     down = ", ".join(servers.down)
     servers_line = i18n.get("help-extra-servers", state=servers.state.value, down=down)
-    extra = "\n".join(filter(None, (payment_line, servers_line)))
+    extra = "\n".join(filter(None, (_payment_line(i18n, payment), servers_line)))
+    servers_check = f"servers: {servers.state}" + (f" ({down})" if down else "")
+    dialog_manager.dialog_data[SUPPORT_DATA_KEY] = support_context(
+        HelpTopic.CONNECT, ", ".join(filter(None, (_payment_check(payment), servers_check)))
+    )
     data = _topic_data(config, user, i18n, HelpTopic.CONNECT, extra)
     return {
         **data,
@@ -134,6 +148,7 @@ async def connect_getter(
 
 
 async def _payment_data(
+    dialog_manager: DialogManager,
     config: AppConfig,
     user: UserDto,
     i18n: TranslatorRunner,
@@ -141,8 +156,8 @@ async def _payment_data(
     topic: HelpTopic,
 ) -> dict[str, Any]:
     payment = await check_payment(billing, user.telegram_id, user.current_subscription)
-    extra = i18n.get("help-extra-payment", state=payment.value)
-    data = _topic_data(config, user, i18n, topic, extra)
+    dialog_manager.dialog_data[SUPPORT_DATA_KEY] = support_context(topic, _payment_check(payment))
+    data = _topic_data(config, user, i18n, topic, _payment_line(i18n, payment))
     plan_note = {PlanState.ACTIVE: "works", PlanState.LIMITED: "limited"}.get(
         data["plan_state"], "no"
     )
@@ -171,7 +186,7 @@ async def paid_getter(
     billing: FromDishka[BillingClient],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    return await _payment_data(config, user, i18n, billing, HelpTopic.PAID)
+    return await _payment_data(dialog_manager, config, user, i18n, billing, HelpTopic.PAID)
 
 
 @inject
@@ -183,7 +198,7 @@ async def pay_getter(
     billing: FromDishka[BillingClient],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    return await _payment_data(config, user, i18n, billing, HelpTopic.PAY)
+    return await _payment_data(dialog_manager, config, user, i18n, billing, HelpTopic.PAY)
 
 
 @inject
@@ -195,8 +210,11 @@ async def link_getter(
     billing: FromDishka[BillingClient],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    view, may_buy, extra = await _plan_view(user, billing, i18n)
-    data = _topic_data(config, user, i18n, HelpTopic.LINK, extra)
+    view, may_buy, payment = await _plan_view(user, billing)
+    dialog_manager.dialog_data[SUPPORT_DATA_KEY] = support_context(
+        HelpTopic.LINK, _payment_check(payment)
+    )
+    data = _topic_data(config, user, i18n, HelpTopic.LINK, _payment_line(i18n, payment))
     subscription = user.current_subscription
     url = subscription.url if subscription and data["plan_works"] else ""
     if data["plan_works"]:
@@ -219,6 +237,7 @@ async def website_getter(
     i18n: FromDishka[TranslatorRunner],
     **kwargs: Any,
 ) -> dict[str, Any]:
+    dialog_manager.dialog_data[SUPPORT_DATA_KEY] = support_context(HelpTopic.WEBSITE)
     return _topic_data(config, user, i18n, HelpTopic.WEBSITE)
 
 
@@ -231,6 +250,9 @@ async def dedicated_ip_getter(
     **kwargs: Any,
 ) -> dict[str, Any]:
     ultra = is_ultra_user(user)
+    dialog_manager.dialog_data[SUPPORT_DATA_KEY] = support_context(
+        HelpTopic.DEDICATED_IP, "ultra: yes" if ultra else "ultra: no"
+    )
     return {
         **_topic_data(config, user, i18n, HelpTopic.DEDICATED_IP),
         "is_ultra": int(ultra),

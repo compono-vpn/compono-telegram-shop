@@ -9,21 +9,25 @@ import time
 from datetime import datetime
 from typing import Any, Optional
 
+from aiogram.types import InlineKeyboardButton
 from dishka.integrations.taskiq import FromDishka, inject
 from loguru import logger
 from redis.asyncio import Redis
 from remnapy.exceptions import NotFoundError
 
-from src.bot.keyboards import get_setup_checkin_keyboard, get_setup_reminder_keyboard
+from src.bot.keyboards import (
+    get_setup_checkin_keyboard,
+    get_setup_reminder_keyboard,
+    support_button,
+)
 from src.core.config import AppConfig
-from src.core.enums import UserNotificationType
+from src.core.enums import SupportTopic, UserNotificationType
 from src.core.i18n.texts import speaking, t
 from src.core.storage.keys import (
     PendingSetupCheckinsKey,
     PendingSetupRemindersKey,
     SetupFetchWatchKey,
 )
-from src.core.utils.formatters import format_username_to_url
 from src.core.utils.message_payload import MessagePayload
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.taskiq.broker import broker
@@ -84,10 +88,9 @@ async def schedule_setup_followups(
     logger.debug(f"Scheduled setup follow-ups for '{telegram_id}' subscription '{subscription_id}'")
 
 
-def support_url(config: AppConfig, language: str) -> str:
-    username = config.bot.support_username.get_secret_value()
+def setup_support_button(config: AppConfig, language: str) -> InlineKeyboardButton:
     with speaking(language):
-        return format_username_to_url(username, t("support-cannot-connect"))
+        return support_button(config, SupportTopic.CONNECT, t("support-cannot-connect"))
 
 
 async def _due(redis_client: Redis, key: str, now: float) -> list[tuple[str, float]]:
@@ -188,7 +191,7 @@ async def process_setup_reminders(
                 payload=MessagePayload(
                     i18n_key="ntf-event-setup-reminder-24h",
                     reply_markup=get_setup_reminder_keyboard(
-                        connect_url, support_url(config, user.language)
+                        connect_url, setup_support_button(config, user.language)
                     ),
                     auto_delete_after=None,
                     add_close_button=False,

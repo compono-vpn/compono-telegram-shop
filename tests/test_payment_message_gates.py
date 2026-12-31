@@ -59,6 +59,7 @@ def _data() -> dict[str, Any]:
     }
     config = MagicMock()
     config.bot.channel_address = None
+    config.support_desk_enabled = False
 
     async def get(kind: Any) -> Any:
         from src.core.config import AppConfig

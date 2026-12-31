@@ -5,6 +5,7 @@ btn-help-link = 🔗 The link does not open
 btn-help-website = 🌍 Website purchase
 btn-help-dedicated-ip = 🌐 Dedicated IP
 btn-help-person = 👤 Talk to a person
+btn-help-reply = ✍️ Reply
 btn-help-solved = ✅ That helped
 btn-help-guide = 🚀 Open the guide
 btn-help-plans = 💳 Choose a plan
@@ -153,6 +154,20 @@ msg-help-solved =
     <b>✅ Great!</b>
 
     If you need anything else, help is always here.
+msg-help-person =
+    <b>👤 Write to us</b>
+
+    Describe what happened right here in this chat. You can attach a screenshot or a receipt.
+
+    A person will answer you, and the answer will come here.
+
+help-support-write = Write your reply right here in this chat. You can attach a screenshot or a receipt.
+help-support-received = ✅ Message received. The answer will come here. Want to add something? Just write again.
+help-support-unsupported = You can send text, a picture or a PDF up to 5 MB here.
+help-support-too-many = ⚠️ This message was not sent: too many messages in a row. Please try again later.
+help-support-failed = ⚠️ The message was not sent. Try again or write to support@componovpn.com.
+help-support-reply = 💬 Support reply
+
 help-person-general = Hello! I need help.
 help-person-topic =
     Hello! I need help: { $topic }.
@@ -164,6 +179,9 @@ help-topic-pay = I can’t pay
 help-topic-link = the link does not open
 help-topic-website = website purchase
 help-topic-dedicated-ip = dedicated IP
+help-topic-refund = refund
+help-topic-points = points withdrawal
+help-topic-general = another question
 help-until = until { $date }
 help-until-unlimited = with no end date
 help-plan-none = none

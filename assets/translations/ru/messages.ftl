@@ -1,6 +1,6 @@
 # With APP_BOT_RUBLE_PAYMENTS=false the bot sells only for Telegram Stars and never names the website as a
-# way to pay. People who want to pay in rubles are sent to @compono_support, a human answers there.
-msg-ruble-payments-note = <i>Оплата в рублях сейчас недоступна. Если хотите оплатить в рублях — напишите в @compono_support.</i>
+# way to pay. People who want to pay in rubles are sent to the support chat, a human answers there.
+msg-ruble-payments-note = <i>Оплата в рублях сейчас недоступна. Если хотите оплатить в рублях — нажмите «Написать человеку».</i>
 
 msg-beta-tester-enrolled =
     🧪 <b>Готово — вы стали бета-тестером Compono!</b>

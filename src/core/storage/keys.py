@@ -64,6 +64,14 @@ class CancelSurveyAnswerKey(StorageKey, prefix="cancel_survey"):
     payment_id: UUID
 
 
+class SupportChatKey(StorageKey, prefix="support_chat"):
+    telegram_id: int
+
+
+class SupportReplyKey(StorageKey, prefix="support_reply"):
+    message_id: int
+
+
 class CancelSurveyAwaitingTextKey(StorageKey, prefix="cancel_survey_awaiting_text"):
     """Marks a user as mid-reply to the survey's free-text ('Другое') prompt."""
 

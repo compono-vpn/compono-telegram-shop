@@ -39,6 +39,7 @@ def setup_routers(router: Router) -> None:
         extra.tv_pair.router,
         extra.web_link.router,
         extra.setup_checkin.router,
+        extra.support.router,
         #
         menu.handlers.router,
         menu.dialog.router,

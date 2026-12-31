@@ -66,10 +66,14 @@ class FailingTelegram(TelegramMockServer):
         self.failures: dict[str, tuple[int, str]] = {}
         # createInvoiceLink requests (Telegram Stars invoices) in order
         self.invoices: list[dict[str, Any]] = []
+        # file_id -> content of what a customer sent
+        self.files: dict[str, bytes] = {}
 
     def build_app(self) -> web.Application:
         app = super().build_app()
         app.router.add_post("/bot{token}/createInvoiceLink", self._create_invoice_link)
+        app.router.add_post("/bot{token}/getFile", self._get_file)
+        app.router.add_get("/file/bot{token}/{path}", self._download)
         # Catch-all for methods tgmock does not implement (setMyCommands variants, etc.).
         app.router.add_post("/bot{token}/{method}", self._catch_all)
 
@@ -122,6 +126,14 @@ class FailingTelegram(TelegramMockServer):
         invoice = {**data, "prices": prices, "link": f"https://t.me/$e2e-{len(self.invoices) + 1}"}
         self.invoices.append(invoice)
         return web.json_response({"ok": True, "result": invoice["link"]})
+
+    async def _get_file(self, request: web.Request) -> web.Response:
+        file_id = (await read_telegram_request(request))["file_id"]
+        result = {"file_id": file_id, "file_unique_id": file_id, "file_path": file_id}
+        return web.json_response({"ok": True, "result": result})
+
+    async def _download(self, request: web.Request) -> web.Response:
+        return web.Response(body=self.files[request.match_info["path"]])
 
     async def _catch_all(self, request: web.Request) -> web.Response:
         return web.json_response({"ok": True, "result": True})

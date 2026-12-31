@@ -5,6 +5,7 @@ from aiogram_dialog import BgManagerFactory, ShowMode, StartMode
 from dishka import AsyncContainer
 from fluentogram.exceptions import FormatError
 from loguru import logger
+from redis.asyncio import Redis
 
 from src.bot.keyboards import get_crypto_payment_keyboard, get_user_keyboard
 from src.bot.states import Subscription
@@ -22,6 +23,7 @@ from src.infrastructure.kafka.base_consumer import SupervisedKafkaConsumer
 from src.services.dedicated_ip import offer_country_choice
 from src.services.notification import NotificationService
 from src.services.source_survey import offer_source_survey
+from src.services.support_desk import deliver_reply, tell_owner
 from src.services.user import UserService
 
 CRYPTO_OUTCOMES = frozenset({"underpaid", "expired", "expired_underpaid", "needs_review"})
@@ -85,6 +87,10 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
                 await self._handle_redirect(telegram_id, payload)
             elif msg_type == "crypto_payment":
                 await self._handle_crypto_payment(telegram_id, payload)
+            elif msg_type == "support_ticket":
+                await self._handle_support_ticket(payload)
+            elif msg_type == "support_reply":
+                await self._handle_support_reply(telegram_id, payload)
             else:
                 logger.warning(f"Unknown notification type '{msg_type}', skipping")
         except FormatError as exc:
@@ -183,7 +189,9 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
                 i18n_key=f"ntf-crypto-{outcome.replace('_', '-')}",
                 i18n_kwargs=i18n_kwargs,
                 reply_markup=get_crypto_payment_keyboard(
-                    outcome, str(payload.get("payment_url") or "")
+                    outcome,
+                    str(payload.get("payment_url") or ""),
+                    desk=(await request_container.get(AppConfig)).support_desk_enabled,
                 ),
                 auto_delete_after=None,
                 add_close_button=False,
@@ -201,6 +209,25 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
                 )
                 return
         logger.info(f"Told {telegram_id} that crypto payment '{payment_id}' is '{outcome}'")
+
+    async def _handle_support_ticket(self, payload: dict) -> None:
+        async with self._container() as request_container:
+            await tell_owner(
+                bot=await request_container.get(Bot),
+                config=await request_container.get(AppConfig),
+                payload=payload,
+            )
+
+    async def _handle_support_reply(self, telegram_id: int, payload: dict) -> None:
+        async with self._container() as request_container:
+            user_service = await request_container.get(UserService)
+            await deliver_reply(
+                bot=await request_container.get(Bot),
+                redis_client=await request_container.get(Redis),
+                billing=await request_container.get(BillingClient),
+                user=await user_service.get(telegram_id),
+                payload=payload,
+            )
 
     async def _offer_dedicated_ip(self, telegram_id: int) -> None:
         try:

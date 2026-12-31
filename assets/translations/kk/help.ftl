@@ -5,6 +5,7 @@ btn-help-link = 🔗 Сілтеме ашылмай жатыр
 btn-help-website = 🌍 Сайттан сатып алу
 btn-help-dedicated-ip = 🌐 Жеке IP
 btn-help-person = 👤 Қызметкерге жазу
+btn-help-reply = ✍️ Жауап жазу
 btn-help-solved = ✅ Көмектесті
 btn-help-guide = 🚀 Нұсқаулықты ашу
 btn-help-plans = 💳 Тариф таңдау
@@ -153,6 +154,20 @@ msg-help-solved =
     <b>✅ Тамаша!</b>
 
     Тағы бірдеңе керек болса, көмек әрқашан осында.
+msg-help-person =
+    <b>👤 Бізге жазыңыз</b>
+
+    Не болғанын осы чатта жазыңыз. Скриншот немесе чек қосуға болады.
+
+    Сізге қызметкер жауап береді, жауап осында келеді.
+
+help-support-write = Жауабыңызды осы чатта жазыңыз. Скриншот немесе чек қосуға болады.
+help-support-received = ✅ Хабарлама қабылданды. Жауап осында келеді. Тағы бірдеңе қосқыңыз келсе, жаза беріңіз.
+help-support-unsupported = Мұнда мәтін, сурет немесе 5 МБ-қа дейінгі PDF жіберуге болады.
+help-support-too-many = ⚠️ Бұл хабарлама жіберілмеді: қатарынан тым көп хабарлама жазылды. Кейінірек қайталап көріңіз.
+help-support-failed = ⚠️ Хабарлама жіберілмеді. Қайталап көріңіз немесе support@componovpn.com мекенжайына жазыңыз.
+help-support-reply = 💬 Қолдау қызметінің жауабы
+
 help-person-general = Сәлеметсіз бе! Маған көмек керек.
 help-person-topic =
     Сәлеметсіз бе! Маған көмек керек: { $topic }.
@@ -164,6 +179,9 @@ help-topic-pay = төлем өтпей жатыр
 help-topic-link = сілтеме ашылмай жатыр
 help-topic-website = сайттан сатып алу
 help-topic-dedicated-ip = жеке IP
+help-topic-refund = ақшаны қайтару
+help-topic-points = ұпайларды шығару
+help-topic-general = басқа сұрақ
 help-until = { $date } күніне дейін
 help-until-unlimited = мерзімсіз
 help-plan-none = жоқ

@@ -1,4 +1,4 @@
-msg-ruble-payments-note = <i>Payment in rubles is not available right now. If you want to pay in rubles, write to @compono_support.</i>
+msg-ruble-payments-note = <i>Payment in rubles is not available right now. If you want to pay in rubles, tap “Talk to a person”.</i>
 msg-beta-tester-enrolled =
     🧪 <b>Done, you are now a Compono beta tester!</b>
 

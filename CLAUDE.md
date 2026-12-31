@@ -20,7 +20,7 @@ Stars-only rule and can take any payment. Settled by the owner on 2026-12-29; do
 `ruble_payments_enabled()`) puts the ruble gateways the pre-v0.61.5 bot offered (PLATEGA = «💳 СБП», YOOKASSA, YOOMONEY,
 ROBOKASSA, when active BOT/ALL rows) next to Telegram Stars; crypto stays hidden unless switched on (below), TON always. Prices on the plan list,
 durations, first screen and proxy offer are in billing's default currency (₽); the method screen shows СБП and Stars
-each with its own price; the «Оплата в рублях недоступна» note and the @compono_support button are hidden; the 5-minute
+each with its own price; the «Оплата в рублях недоступна» note and its «Написать человеку» button are hidden; the 5-minute
 nudge gets «🔄 Другой способ» back; the proxy is sold through Platega when it has a ruble price. Pre-checkout and
 `successful_payment` still accept Stars only (`is_stars_gateway`). With the flag `false` the bot behaves exactly like
 v0.61.5 (section below). Unit tests run Stars-only unless marked `@pytest.mark.rubles` (`tests/conftest.py`);
@@ -166,6 +166,23 @@ Turn it on only after the owner approved every text in `assets/translations/ru/h
   or impossible to check, no screen shows «Выбрать тариф». `NOT_APPLIED` = the plan ends earlier than the last payment
   says, or there is no plan while the stacked payments still cover today; it wins over newer invoices.
 - Metric `bot_help_topics_total{topic,result}` (`opened`, `solved`).
+
+## Support inside the bot (COM-235, 2026-12-31): `APP_SUPPORT_DESK_ENABLED`, off by default
+
+Customers write to a person in the bot instead of the owner's Telegram account; the owner answers in
+https://ops.bdtfs.com/compono/support/. Off: every «Написать человеку» button opens `BOT_SUPPORT_USERNAME`.
+
+- «Написать человеку» (`src/bot/widgets/support.py`), a notification button (`support:<topic>`) or the link
+  `t.me/<bot>?start=support-<topic>` (mini app, website; topics = `SupportTopic`, the same list billing accepts) opens
+  the chat: Redis key `support_chat:<telegram_id>`, 7 days, with topic, plan and the result of the help checks.
+- While the key exists, text, pictures and PDFs (up to 5 MB) go to billing `POST /support/messages`
+  (`src/bot/routers/extra/support.py`). Commands, payments and screens that wait for typed text (promo code, admin
+  search) are left alone. A new screen that reads typed text must be added to `expects_text`.
+- Billing owns the tickets and sends two messages through the notify topic: `support_ticket` (tells the owner, unless
+  `BOT_ADMIN_NOTIFICATIONS=false`) and `support_reply` (the answer, sent once per message id; the result goes back to
+  billing so ops shows when a customer blocked the bot).
+- Ticket texts are personal data: never log them. The subscription link never goes into a ticket.
+- `bot_support_messages_total{result}` counts messages and answers.
 
 ## Outage notices (COM-231, 2026-12-26): `APP_OUTAGE_NOTICES_ENABLED`, off by default
 

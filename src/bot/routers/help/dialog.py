@@ -10,6 +10,7 @@ from magic_filter import F
 
 from src.bot.states import Help, MainMenu, Subscription
 from src.bot.widgets import Banner, I18nFormat, IgnoreUpdate
+from src.bot.widgets.support import person_row
 from src.core.enums import BannerName
 
 from .getters import (
@@ -23,12 +24,6 @@ from .getters import (
     website_getter,
 )
 from .handlers import TOPIC_STATES, on_solved, on_topic, topic_button_id
-
-
-def _person_row() -> Row:
-    return Row(
-        Url(text=I18nFormat("btn-help-person"), id="person", url=Format("{person_url}")),
-    )
 
 
 def _main_menu_row() -> Row:
@@ -78,7 +73,7 @@ def _topic_window(topic: HelpTopic, getter: Any) -> Window:
                 when=F["solvable"],
             ),
         ),
-        _person_row(),
+        person_row("person"),
         Row(SwitchTo(text=I18nFormat("btn-back"), id="back", state=Help.MAIN)),
         IgnoreUpdate(),
         state=state,
@@ -90,7 +85,7 @@ main = Window(
     Banner(BannerName.MENU),
     I18nFormat("msg-help-main"),
     *(_topic_row(topic) for topic in HelpTopic),
-    _person_row(),
+    person_row("person"),
     _main_menu_row(),
     IgnoreUpdate(),
     state=Help.MAIN,
@@ -100,11 +95,20 @@ main = Window(
 solved = Window(
     Banner(BannerName.MENU),
     I18nFormat("msg-help-solved"),
-    _person_row(),
+    person_row("person"),
     _main_menu_row(),
     IgnoreUpdate(),
     state=Help.SOLVED,
     getter=main_getter,
+)
+
+person = Window(
+    Banner(BannerName.MENU),
+    I18nFormat("msg-help-person"),
+    Row(SwitchTo(text=I18nFormat("btn-back"), id="back", state=Help.MAIN)),
+    _main_menu_row(),
+    IgnoreUpdate(),
+    state=Help.PERSON,
 )
 
 router = Dialog(
@@ -116,4 +120,5 @@ router = Dialog(
     _topic_window(HelpTopic.WEBSITE, website_getter),
     _topic_window(HelpTopic.DEDICATED_IP, dedicated_ip_getter),
     solved,
+    person,
 )

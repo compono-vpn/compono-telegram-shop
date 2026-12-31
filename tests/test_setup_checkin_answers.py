@@ -68,6 +68,7 @@ class TestAnswerCallback:
         user = make_user(telegram_id=TG, subscription=make_subscription(is_trial=True))
         config = make_config()
         config.bot.support_username.get_secret_value.return_value = "support_bot"
+        config.support_desk_enabled = False
 
         raw = unwrap_inject(on_setup_checkin_answer)
         await raw(callback, user, make_i18n(), billing, config)

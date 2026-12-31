@@ -1,4 +1,4 @@
-msg-ruble-payments-note = <i>Hozir rublda toʻlab boʻlmaydi. Rublda toʻlamoqchi boʻlsangiz, @compono_support ga yozing.</i>
+msg-ruble-payments-note = <i>Hozir rublda toʻlab boʻlmaydi. Rublda toʻlamoqchi boʻlsangiz, «Operatorga yozish»ni bosing.</i>
 msg-beta-tester-enrolled =
     🧪 <b>Tayyor, siz Compono beta-testeri boʻldingiz!</b>
 

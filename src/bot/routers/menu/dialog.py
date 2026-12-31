@@ -21,7 +21,9 @@ from src.bot.routers.dashboard.users.handlers import on_user_search
 from src.bot.routers.subscription.handlers import on_buy_proxy
 from src.bot.states import Help, MainMenu, Subscription
 from src.bot.widgets import CardBanner, CardText, I18nFormat, IgnoreUpdate
+from src.bot.widgets.support import person_row
 from src.core.constants import MIDDLEWARE_DATA_KEY, PURCHASE_PREFIX, USER_KEY
+from src.core.enums import SupportTopic
 
 from .getters import (
     connect_getter,
@@ -265,15 +267,15 @@ invite = Window(
             text=I18nFormat("btn-menu-invite-withdraw-points"),
             id="withdraw_points",
             on_click=on_withdraw_points,
-            when=~F["has_points"],
         ),
-        Url(
-            text=I18nFormat("btn-menu-invite-withdraw-points"),
-            id="withdraw_points",
-            url=Format("{withdraw}"),
-            when=F["has_points"],
-        ),
-        when=F["is_points_reward"],
+        when=F["is_points_reward"] & ~F["has_points"],
+    ),
+    person_row(
+        "withdraw_points_person",
+        "{withdraw}",
+        text="btn-menu-invite-withdraw-points",
+        topic=SupportTopic.POINTS,
+        when=F["is_points_reward"] & F["has_points"],
     ),
     Row(
         SwitchTo(

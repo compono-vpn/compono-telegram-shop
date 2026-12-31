@@ -51,6 +51,7 @@ def _services(*, subscription=None, user=None, remote=None, devices=None, **swit
     )
     config = MagicMock()
     config.bot.support_username.get_secret_value.return_value = "support_bot"
+    config.support_desk_enabled = False
     return SimpleNamespace(
         redis=FakeRedis(),
         billing=FakeBilling(),

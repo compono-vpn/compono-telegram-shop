@@ -22,7 +22,7 @@ from src.bot.routers.help.handlers import TOPIC_STATES, on_solved, on_topic, top
 from src.bot.routers.menu.dialog import menu
 from src.bot.states import Help
 from src.core.config import AppConfig
-from src.core.constants import CONTAINER_KEY, USER_KEY
+from src.core.constants import CONFIG_KEY, CONTAINER_KEY, USER_KEY
 from src.core.enums import SubscriptionStatus
 from src.core.metrics import HELP_TOPICS_TOTAL
 from src.core.utils.time import datetime_now
@@ -91,7 +91,11 @@ def manager(user=None, state=Help.MAIN):
     dm = make_dialog_manager()
     container = MagicMock()
     container.get = AsyncMock(return_value=translator())
-    dm.middleware_data = {CONTAINER_KEY: container, USER_KEY: user or make_user()}
+    dm.middleware_data = {
+        CONFIG_KEY: make_config(),
+        CONTAINER_KEY: container,
+        USER_KEY: user or make_user(),
+    }
     dm.current_context = MagicMock(return_value=SimpleNamespace(state=state, widget_data={}))
     dm.switch_to = AsyncMock()
     dm.start = AsyncMock()
@@ -376,6 +380,7 @@ async def test_help_command(enabled):
 
 def test_help_texts_promise_no_refund_and_name_no_payment_method():
     texts = Path("assets/translations/ru/help.ftl").read_text(encoding="utf-8")
+    texts = texts.replace("support@componovpn.com", "")
     assert not re.search(r"₽|СБП|[Кк]артой|крипт|componovpn\.com|верн[уё]м деньги", texts)
 
 

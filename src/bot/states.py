@@ -23,6 +23,7 @@ class Help(StatesGroup):
     WEBSITE = State()
     DEDICATED_IP = State()
     SOLVED = State()
+    PERSON = State()
 
 
 class Notification(StatesGroup):

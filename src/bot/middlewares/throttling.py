@@ -1,10 +1,11 @@
 from typing import Any, Awaitable, Callable
 
-from aiogram.types import TelegramObject
+from aiogram.types import Message, TelegramObject
 from cachetools import TTLCache
 from dishka import AsyncContainer
 from loguru import logger
 
+from src.bot.routers.extra.support import SupportChat
 from src.core.constants import CONTAINER_KEY, USER_KEY
 from src.core.enums import MiddlewareEventType
 from src.core.metrics import THROTTLED_REQUESTS_TOTAL
@@ -33,7 +34,7 @@ class ThrottlingMiddleware(EventTypedMiddleware):
 
         notification_service: NotificationService = await container.get(NotificationService)
 
-        if user.telegram_id in self.cache:
+        if user.telegram_id in self.cache and not await self._writes_to_support(event, data):
             THROTTLED_REQUESTS_TOTAL.inc()
             await notification_service.notify_user(
                 user=user,
@@ -44,3 +45,6 @@ class ThrottlingMiddleware(EventTypedMiddleware):
 
         self.cache[user.telegram_id] = None
         return await handler(event, data)
+
+    async def _writes_to_support(self, event: TelegramObject, data: dict[str, Any]) -> bool:
+        return isinstance(event, Message) and bool(await SupportChat()(event, **data))

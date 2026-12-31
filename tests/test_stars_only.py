@@ -279,7 +279,7 @@ def test_no_user_facing_text_names_a_ruble_card_crypto_or_website_payment():
 def test_the_ruble_note_is_the_owners_line_and_names_no_website():
     note = _messages()["msg-ruble-payments-note"]
     assert "Оплата в рублях сейчас недоступна." in note
-    assert "@compono_support" in note
+    assert "«Написать человеку»" in note
     assert "componovpn" not in note and "http" not in note
 
 
