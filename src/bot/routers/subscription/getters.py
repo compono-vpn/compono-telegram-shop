@@ -17,6 +17,7 @@ from src.bot.plan_screen import (
     duration_card,
     format_limits,
     plan_for_period,
+    plan_label,
     plan_title,
     plans_card,
     price_text,
@@ -193,7 +194,7 @@ async def plans_getter(
     formatted_plans = [
         {
             "id": plan.id,
-            "name": plan.name,
+            "name": plan_label(plan.name),
             "label": row.button(),
         }
         for plan, row in zip(plans, rows)
@@ -281,7 +282,7 @@ async def duration_getter(
         "card": duration_card(
             plan, max((int(d["discount_percent"] or 0) for d in durations), default=0)
         ),
-        "plan": plan.name,
+        "plan": plan_label(plan.name),
         "description": plan.description or False,
         "type": plan.type,
         "devices": i18n_format_device_limit(plan.device_limit),
@@ -367,7 +368,7 @@ async def payment_method_getter(
 
     return {
         "card": _choice_card(plan, duration.days, payment_methods),
-        "plan": plan.name,
+        "plan": plan_label(plan.name),
         "description": plan.description or False,
         "type": plan.type,
         "devices": i18n_format_device_limit(plan.device_limit),
@@ -475,7 +476,7 @@ async def confirm_getter(
         "endless": int(
             bool(user and user.current_subscription and user.current_subscription.is_unlimited)
         ),
-        "plan": plan.name,
+        "plan": plan_label(plan.name),
         "description": plan.description or False,
         "type": plan.type,
         "devices": i18n_format_device_limit(plan.device_limit),

@@ -30,6 +30,7 @@ from src.core.enums import (
     TransactionStatus,
     UserRole,
 )
+from src.core.i18n.texts import stored_language
 from src.models.dto import (
     PaymentGatewayDto,
     PlanDto,
@@ -308,7 +309,7 @@ def billing_user_to_dto(bu: BillingUser) -> UserDto:
         referral_code=bu.ReferralCode,
         name=bu.Name,
         role=UserRole(bu.Role) if bu.Role else UserRole.USER,
-        language=(bu.Language or "ru").lower(),
+        language=stored_language(bu.Language),
         personal_discount=bu.PersonalDiscount,
         loyalty_discount=bu.LoyaltyDiscount,
         purchase_discount=bu.PurchaseDiscount,

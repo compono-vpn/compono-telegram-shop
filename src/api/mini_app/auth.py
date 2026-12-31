@@ -9,6 +9,7 @@ from loguru import logger
 
 from src.core.config import AppConfig
 from src.core.enums import AccessMode, MiniAppAudience
+from src.core.i18n.texts import use_language
 from src.core.utils.time import datetime_now
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.converters import billing_subscription_to_dto
@@ -45,6 +46,7 @@ async def current_user(
     user = await user_service.get(telegram_id(authorization, bot.token))
     if user is None:
         raise HTTPException(403, "start_the_bot")
+    use_language(user.language)
     if user.is_blocked:
         raise HTTPException(403, "closed")
     if not user.is_privileged:

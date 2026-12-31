@@ -81,7 +81,7 @@ async def on_setup_checkin_answer(
             if subscription
             else config.website_url
         )
-        markup = get_setup_reminder_keyboard(connect_url, support_url(config))
+        markup = get_setup_reminder_keyboard(connect_url, support_url(config, user.language))
 
     if isinstance(callback.message, Message):
         await callback.message.edit_text(

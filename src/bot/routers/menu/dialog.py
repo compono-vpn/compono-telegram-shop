@@ -3,9 +3,11 @@ from aiogram_dialog import Dialog, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import (
     Button,
+    Column,
     CopyText,
     ListGroup,
     Row,
+    Select,
     Start,
     SwitchInlineQueryChosenChatButton,
     SwitchTo,
@@ -27,6 +29,7 @@ from .getters import (
     info_getter,
     invite_about_getter,
     invite_getter,
+    language_getter,
     menu_getter,
     tg_proxy_getter,
 )
@@ -36,10 +39,12 @@ from .handlers import (
     on_device_delete,
     on_get_trial,
     on_invite,
+    on_language,
     on_menu_plans,
     on_menu_renew,
     on_month_offer,
     on_open_dashboard,
+    on_other_language,
     on_show_qr,
     on_subscription_open,
     on_withdraw_points,
@@ -168,6 +173,12 @@ menu = Window(
             id="info",
             state=MainMenu.INFO,
         ),
+    ),
+    Button(
+        text=Format("🌐 {other_language_name}"),
+        id="other_language",
+        on_click=on_other_language,
+        when=F["other_language"],
     ),
     Row(
         Button(
@@ -316,6 +327,12 @@ info = Window(
             url=Format("{ios_app_url}"),
         ),
     ),
+    SwitchTo(
+        text=I18nFormat("btn-menu-language"),
+        id="language",
+        state=MainMenu.LANGUAGE,
+        when=F["has_languages"],
+    ),
     Row(
         Url(
             text=I18nFormat("btn-menu-info-privacy"),
@@ -340,6 +357,28 @@ info = Window(
     IgnoreUpdate(),
     state=MainMenu.INFO,
     getter=info_getter,
+)
+
+language = Window(
+    CardBanner("language"),
+    CardText("language"),
+    Column(
+        Select(
+            text=Format("{item[name]}"),
+            id="choose_language",
+            item_id_getter=lambda item: item["code"],
+            items="languages",
+            on_click=on_language,
+        ),
+    ),
+    SwitchTo(
+        text=I18nFormat("btn-back"),
+        id="back",
+        state=MainMenu.INFO,
+    ),
+    IgnoreUpdate(),
+    state=MainMenu.LANGUAGE,
+    getter=language_getter,
 )
 
 tg_proxy = Window(
@@ -456,4 +495,5 @@ router = Dialog(
     info,
     tg_proxy,
     connect,
+    language,
 )

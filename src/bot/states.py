@@ -11,6 +11,7 @@ class MainMenu(StatesGroup):
     INFO = State()
     TG_PROXY = State()
     CONNECT = State()
+    LANGUAGE = State()
 
 
 class Help(StatesGroup):

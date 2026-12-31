@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from src.core.config import AppConfig
 from src.core.constants import PURCHASE_PREFIX
 from src.core.enums import AccessMode
+from src.core.i18n.texts import choose_language
 from src.core.storage.keys import AccessWaitListKey
 from src.core.utils.formatters import format_user_name
 from src.core.utils.message_payload import MessagePayload
@@ -76,7 +77,7 @@ class AccessService(BaseService):
                 temp_user = UserDto(
                     telegram_id=aiogram_user.id,
                     name=format_user_name(aiogram_user.full_name),
-                    language=aiogram_user.language_code,
+                    language=choose_language(aiogram_user.language_code, self.config.locales),
                 )
                 await self.notification_service.notify_user(
                     user=temp_user,

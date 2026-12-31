@@ -5,6 +5,7 @@ from loguru import logger
 from src.core.config import AppConfig
 from src.core.constants import API_V1
 from src.core.enums import MiniAppAudience
+from src.core.i18n.texts import t
 
 
 async def set_mini_app_button(bot: Bot, config: AppConfig) -> None:
@@ -16,7 +17,7 @@ async def set_mini_app_button(bot: Bot, config: AppConfig) -> None:
     try:
         await bot.set_chat_menu_button(
             chat_id=chat_id,
-            menu_button=MenuButtonWebApp(text="Открыть", web_app=WebAppInfo(url=url)),
+            menu_button=MenuButtonWebApp(text=t("app-open"), web_app=WebAppInfo(url=url)),
         )
         logger.info(f"Mini app button is set for {config.mini_app_for}")
     except Exception:

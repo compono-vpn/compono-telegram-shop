@@ -227,3 +227,9 @@ HELP_TOPICS_TOTAL = Counter(
     "Help menu: topics opened and marked as solved by the customer",
     ["topic", "result"],
 )
+
+USER_LANGUAGES_TOTAL = Counter(
+    "bot_user_languages_total",
+    "Customers by the language set in Telegram and the language of the bot, once a week each",
+    ["telegram", "shown"],
+)

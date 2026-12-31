@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from loguru import logger
 
+from src.core.i18n.texts import t
 from src.core.utils.time import MSK
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.models import BillingPlan, BillingTGProxy
@@ -15,12 +16,6 @@ PAID_PROXY_PLAN_IDS = frozenset({1, 2, 3, 38})
 SOURCE_VPN_PLAN = "vpn_plan"
 SOURCE_PROXY_PLAN = "proxy_plan"
 PROXY_DURATION_DAYS = 30
-TITLE = "📡 <b>Прокси для Telegram</b>"
-NO_VPN = "Telegram работает без VPN."
-VPN_OFF = "⚠️ Перед подключением выключите VPN."
-UNAVAILABLE = "Сейчас прокси недоступны. Попробуйте позже."
-FREE_LINE = "🆓 <b>Бесплатный</b> — общий, при нагрузке скорость снижается."
-DEVICES_SENTENCE = "До 3 устройств одновременно."
 
 
 @dataclass
@@ -209,7 +204,6 @@ def format_date(value: datetime | None) -> str:
 
 
 PHONE_LINKS_ENABLED = False
-UPDATE_HINT = "📲 Не подключается? Обновите Telegram до последней версии."
 
 
 def _is_web(p: dict[str, Any]) -> bool:
@@ -246,12 +240,10 @@ def fallback_buttons(view: ProxyView) -> list[dict[str, str]]:
     for p in ordered:
         kind = "web" if _is_web(p) else "phone"
         seen[kind] += 1
-        icon = "💻" if kind == "web" else "📱"
         if seen[kind] == 1:
-            where = "компьютере" if kind == "web" else "телефоне"
-            label = f"{icon} Подключить на {where}"
+            label = t("proxy-on-computer" if kind == "web" else "proxy-on-phone")
         else:
-            label = f"{icon} Запасной {seen[kind] - 1}"
+            label = f"{'💻' if kind == 'web' else '📱'} {t('proxy-spare', n=seen[kind] - 1)}"
         result.append({"id": f"{kind}{seen[kind]}", "label": label, "url": p["url"]})
     return result
 
@@ -259,8 +251,8 @@ def fallback_buttons(view: ProxyView) -> list[dict[str, str]]:
 def build_proxy_message(view: ProxyView) -> str:
     if not view.personal_loaded:
         if not view.proxies:
-            return f"{TITLE}\n{UNAVAILABLE}"
-        return f"{TITLE}\n{NO_VPN}\n\n{VPN_OFF}"
+            return f"{t('proxy-title')}\n{t('proxy-unavailable')}"
+        return f"{t('proxy-title')}\n{t('proxy-no-vpn')}\n\n{t('proxy-vpn-off')}"
     if view.entitled:
         return _entitled_message(view)
     return _offer_message(view)
@@ -268,55 +260,52 @@ def build_proxy_message(view: ProxyView) -> str:
 
 def _status(view: ProxyView) -> str:
     if view.source == SOURCE_VPN_PLAN:
-        return "Входит в подписку Compono VPN."
+        return t("proxy-included")
     until = format_date(view.expires_at)
-    return f"Действует до {until}." if until else ""
+    return t("proxy-until", until=until) if until else ""
 
 
 def _entitled_message(view: ProxyView) -> str:
     status = _status(view)
     if view.has_personal:
-        title = "⭐ <b>Ваш Pro-прокси</b>"
-        second = "Личный и быстрый, до 3 устройств."
+        title = t("proxy-pro-title")
+        second = t("proxy-pro-about")
     else:
-        title = "⭐ <b>Стабильный прокси</b>"
-        second = "Стабильное подключение."
+        title = t("proxy-stable-title")
+        second = t("proxy-stable-about")
     if status:
         second = f"{second} {status}"
-    return f"{title}\n{second}\n\n{VPN_OFF}\n{UPDATE_HINT}"
+    return f"{title}\n{second}\n\n{t('proxy-vpn-off')}\n{t('proxy-update')}"
 
 
 def _offer_message(view: ProxyView) -> str:
-    lines = [TITLE, NO_VPN, ""]
+    lines = [t("proxy-title"), t("proxy-no-vpn"), ""]
     if view.can_buy:
         lines.extend(
             [
-                FREE_LINE,
-                "⭐ <b>Pro</b> — личный и быстрый, до 3 устройств."
-                f" <b>{view.price_text} в месяц</b>.",
-                "🎁 С подпиской Compono VPN — Pro бесплатно.",
+                t("proxy-free-line"),
+                t("proxy-pro-line", price=view.price_text),
+                t("proxy-gift-line"),
             ]
         )
     elif free_url(view):
-        lines.append(FREE_LINE)
+        lines.append(t("proxy-free-line"))
     else:
-        lines.append(UNAVAILABLE)
-    lines.extend(["", VPN_OFF])
+        lines.append(t("proxy-unavailable"))
+    lines.extend(["", t("proxy-vpn-off")])
     return "\n".join(lines)
 
 
 def build_success_message(view: ProxyView) -> str:
     if not view.entitled:
-        return (
-            "✅ <b>Оплата прошла</b>\nPro скоро появится — откройте «Прокси» в меню через минуту."
-        )
+        return f"{t('proxy-paid')}\n{t('proxy-paid-soon')}"
     until = format_date(view.expires_at)
     personal = view.has_personal
-    title = "✅ <b>Pro подключён</b>" if personal else "✅ <b>Стабильный прокси подключён</b>"
+    title = t("proxy-pro-on" if personal else "proxy-stable-on")
     parts = []
     if until:
-        parts.append(f"Действует до {until}.")
+        parts.append(t("proxy-until", until=until))
     if personal:
-        parts.append(DEVICES_SENTENCE)
+        parts.append(t("proxy-devices"))
     body = f"\n{' '.join(parts)}" if parts else ""
-    return f"{title}{body}\n\n{VPN_OFF}\n{UPDATE_HINT}"
+    return f"{title}{body}\n\n{t('proxy-vpn-off')}\n{t('proxy-update')}"

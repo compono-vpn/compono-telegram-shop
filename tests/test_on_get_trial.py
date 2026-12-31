@@ -62,7 +62,7 @@ class TestOnGetTrial:
         await raw_fn(callback, widget, dm, billing, ntf, exp)
 
         billing.create_trial_subscription.assert_called_once_with(450987966, 1)
-        callback.answer.assert_awaited_once_with("Пробный период активирован")
+        callback.answer.assert_awaited_once_with("Пробный период включён")
         dm.start.assert_awaited_once()
         ntf.notify_user.assert_not_called()
 

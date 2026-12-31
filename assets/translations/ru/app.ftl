@@ -1,0 +1,44 @@
+# Words of the mini app. The server sends them to it once (src/api/mini_app/words.py).
+
+app-trial-on = Пробный период включён
+app-plan = Тариф
+app-plan-gone = Ваш тариф больше не продаётся, выберите другой.
+app-plans-unavailable = Тарифы сейчас недоступны
+app-period = Срок
+app-next = Дальше · { $price }
+app-discount = скидка { $percent }%
+app-method = Способ оплаты
+app-methods-unavailable = Оплата сейчас недоступна
+app-pay = Оплатить { $price }
+app-crypto-note = Отправьте ровно ту сумму, что указана на странице оплаты, и в той же сети. Страница оплаты закрывается через час после создания.
+app-free-in-bot = Эта покупка бесплатна для вас, оформите её в боте
+app-open-bot = Открыть бота
+app-waiting = Ждём оплату
+app-waiting-note = Бот тоже напишет, когда оплата придёт.
+app-open-payment = Открыть оплату ещё раз
+app-not-paid = Оплата не завершена, попробуйте ещё раз
+app-paid = Оплачено
+app-turning-on = Включаем подписку
+app-connect-left = Осталось подключить VPN
+app-home = На главную
+app-devices-count = Мои устройства: { $used } из { $limit }
+app-devices-empty = Пока пусто. Подключите VPN, и устройство появится здесь.
+app-disconnect = Отключить
+app-disconnect-ask = Отключить { $device }?
+app-proxy = Прокси для Telegram
+app-loading = Загрузка
+app-retry = Повторить
+
+app-error-start = Сначала нажмите «Старт» в боте
+app-error-closed = Приложение пока закрыто, всё работает в боте
+app-error-purchases = Покупка сейчас недоступна
+app-error-plan = Этот тариф больше не продаётся
+app-error-method = Этот способ оплаты сейчас недоступен
+app-error-payment = Не получилось создать платёж, попробуйте ещё раз
+app-error-price = Цена изменилась, проверьте её и нажмите ещё раз
+app-error-trial-used = Пробный период уже был использован
+app-error-trial = Пробный период сейчас недоступен
+app-error-expired = Закройте приложение и откройте его снова
+app-error-unauthorized = Откройте приложение из бота
+app-error-network = Нет связи, проверьте интернет и попробуйте ещё раз
+app-open = Открыть

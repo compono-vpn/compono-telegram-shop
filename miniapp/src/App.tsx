@@ -14,7 +14,8 @@ import {
   Screen,
   Segments,
 } from "@/components/ui"
-import { api, type Choice, errorText, type Me, type Method, type Payment } from "@/lib/api"
+import { api, type Choice, type Me, type Method, type Payment } from "@/lib/api"
+import { errorText, w } from "@/lib/words"
 
 type Page = "home" | "plans" | "methods" | "waiting" | "paid" | "devices"
 
@@ -54,7 +55,7 @@ function Home({ me, go }: { me: Me; go: (page: Page) => void }) {
     mutationFn: api.trial,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["me"] })
-      toast.success("Пробный период включён")
+      toast.success(w("trial_on"))
     },
     onError: (error) => toast.error(errorText(error)),
   })
@@ -66,7 +67,7 @@ function Home({ me, go }: { me: Me; go: (page: Page) => void }) {
 
   const first = me.trial ? (
     <Button loading={trial.isPending} onClick={() => trial.mutate()}>
-      Попробовать бесплатно
+      {w("trial")}
     </Button>
   ) : (
     me.buy && <Button onClick={() => go("plans")}>{me.buy}</Button>
@@ -84,16 +85,16 @@ function Home({ me, go }: { me: Me; go: (page: Page) => void }) {
               <LinkRow onClick={connect}>{me.connect_label}</LinkRow>
             )}
             {connectFirst && me.buy && <LinkRow onClick={() => go("plans")}>{me.buy}</LinkRow>}
-            {me.has_devices && <LinkRow onClick={() => go("devices")}>Мои устройства</LinkRow>}
-            {me.trial && me.buy && <LinkRow onClick={() => go("plans")}>Другие тарифы</LinkRow>}
+            {me.has_devices && <LinkRow onClick={() => go("devices")}>{w("devices")}</LinkRow>}
+            {me.trial && me.buy && <LinkRow onClick={() => go("plans")}>{w("plans")}</LinkRow>}
           </Group>
         )}
         <Group>
-          {me.invite && <LinkRow onClick={invite}>Пригласить друга</LinkRow>}
+          {me.invite && <LinkRow onClick={invite}>{w("invite")}</LinkRow>}
           {me.proxy_url && (
-            <LinkRow onClick={() => openLink(me.proxy_url)}>Прокси для Telegram</LinkRow>
+            <LinkRow onClick={() => openLink(me.proxy_url)}>{w("proxy")}</LinkRow>
           )}
-          <LinkRow onClick={() => openLink(me.support_url)}>Поддержка</LinkRow>
+          <LinkRow onClick={() => openLink(me.support_url)}>{w("support")}</LinkRow>
         </Group>
       </div>
     </Screen>
@@ -112,7 +113,7 @@ function Plans(props: {
   if (!data) return <Loading />
   const plans = data.plans
   if (!plans.length)
-    return <Failed text="Тарифы сейчас недоступны" retry={() => refetch()} />
+    return <Failed text={w("plans_unavailable")} retry={() => refetch()} />
 
   const own = plans.findIndex((p) => p.id === props.current)
   const plan =
@@ -133,30 +134,30 @@ function Plans(props: {
             props.next()
           }}
         >
-          Дальше · {duration.price}
+          {w("next", { price: duration.price })}
         </Button>
       }
     >
-      <Heading>Тариф</Heading>
+      <Heading>{w("plan")}</Heading>
       <Segments
-        label="Тариф"
+        label={w("plan")}
         value={String(plan.id)}
         options={plans.map((p) => ({ value: String(p.id), title: p.title }))}
         onChange={(id) => choose(Number(id), duration.days)}
       />
       <p className="mt-3 text-[15px] text-muted">{plan.limits}</p>
       {props.current && !plans.some((p) => p.id === props.current) && (
-        <p className="mt-3 text-[15px]">Ваш тариф больше не продаётся, выберите другой.</p>
+        <p className="mt-3 text-[15px]">{w("plan_gone")}</p>
       )}
       {plan.change_note && <Note text={plan.change_note} />}
-      <Heading>Срок</Heading>
+      <Heading>{w("period")}</Heading>
       <Options
-        label="Срок"
+        label={w("period")}
         value={String(duration.days)}
         options={plan.durations.map((d) => ({
           value: String(d.days),
           title: d.period,
-          sub: [d.monthly, d.discount > 0 && `скидка ${d.discount}%`].filter(Boolean).join(", "),
+          sub: [d.monthly, d.discount > 0 && w("discount", { percent: d.discount })].filter(Boolean).join(", "),
           price: d.price,
         }))}
         onChange={(days) => choose(plan.id, Number(days))}
@@ -185,32 +186,31 @@ function Methods({ choice, onPay }: { choice: Choice; onPay: (payment: Payment) 
   if (error) return <Failed text={errorText(error)} retry={() => refetch()} />
   if (!data) return <Loading />
   const method = data.methods.find((m) => m.id === picked) ?? data.methods[0]
-  if (!method) return <Failed text="Оплата сейчас недоступна" retry={() => refetch()} />
+  if (!method) return <Failed text={w("methods_unavailable")} retry={() => refetch()} />
   if (method.free)
-    return <Failed text="Эта покупка бесплатна для вас, оформите её в боте" action="Открыть бота" retry={WebApp.close} />
+    return <Failed text={w("free_in_bot")} action={w("open_bot")} retry={WebApp.close} />
 
   return (
     <Screen
       footer={
         <Button loading={pay.isPending} onClick={() => pay.mutate(method)}>
-          Оплатить {method.price}
+          {w("pay", { price: method.price })}
         </Button>
       }
     >
       <p className="pt-10 text-[17px] text-muted">{data.title}</p>
       <h1 className="text-6xl font-extrabold leading-tight tracking-tighter">{method.price}</h1>
       {data.change_note && <Note text={data.change_note} />}
-      <Heading>Способ оплаты</Heading>
+      <Heading>{w("method")}</Heading>
       <Options
-        label="Способ оплаты"
+        label={w("method")}
         value={method.id}
         options={data.methods.map((m) => ({ value: m.id, title: m.title, sub: m.sub, price: m.price }))}
         onChange={setPicked}
       />
       {method.crypto && (
         <p className="mt-3 text-[15px] text-muted">
-          Отправьте ровно ту сумму, что указана на странице оплаты, и в той же сети. Страница оплаты
-          закрывается через час после создания.
+          {w("crypto_note")}
         </p>
       )}
     </Screen>
@@ -219,11 +219,11 @@ function Methods({ choice, onPay }: { choice: Choice; onPay: (payment: Payment) 
 
 function Waiting(props: { open: () => void }) {
   return (
-    <Screen footer={<Button onClick={props.open}>Открыть оплату ещё раз</Button>}>
+    <Screen footer={<Button onClick={props.open}>{w("open_payment")}</Button>}>
       <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center" role="status">
-        <h1 className="text-3xl font-bold">Ждём оплату</h1>
+        <h1 className="text-3xl font-bold">{w("waiting")}</h1>
         <p className="mt-2 text-[17px] text-muted">
-          Бот тоже напишет, когда оплата придёт.
+          {w("waiting_note")}
         </p>
       </div>
     </Screen>
@@ -246,20 +246,20 @@ function Paid({ me, ready, home }: { me: Me; ready: boolean; home: () => void })
           <div className="space-y-2">
             <Button onClick={() => openLink(connect)}>{me.connect_label}</Button>
             <Button onClick={home} className="bg-card text-foreground">
-              На главную
+              {w("home")}
             </Button>
           </div>
         ) : (
-          <Button onClick={home}>На главную</Button>
+          <Button onClick={home}>{w("home")}</Button>
         )
       }
     >
       <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center">
-        <h1 className="text-5xl font-extrabold tracking-tight">Оплачено</h1>
+        <h1 className="text-5xl font-extrabold tracking-tight">{w("paid")}</h1>
         <p className="mt-2 text-[17px] text-muted">
-          {ready ? me.card.label : "Включаем подписку"}
+          {ready ? me.card.label : w("turning_on")}
         </p>
-        {connect && <p className="mt-1 text-[17px] text-muted">Осталось подключить VPN</p>}
+        {connect && <p className="mt-1 text-[17px] text-muted">{w("connect_left")}</p>}
       </div>
     </Screen>
   )
@@ -278,7 +278,7 @@ function DevicesPage() {
   return (
     <Screen>
       <Heading>
-        Мои устройства: {data.devices.length} из {data.limit}
+        {w("devices_count", { used: data.devices.length, limit: data.limit })}
       </Heading>
       {data.devices.length ? (
         <Group>
@@ -292,19 +292,19 @@ function DevicesPage() {
                 type="button"
                 disabled={remove.isPending}
                 onClick={() =>
-                  WebApp.showConfirm(`Отключить ${device.title}?`, (yes) => {
+                  WebApp.showConfirm(w("disconnect_ask", { device: device.title }), (yes) => {
                     if (yes) remove.mutate(device.id)
                   })
                 }
                 className="h-15 px-4 text-[15px] text-primary active:opacity-70 disabled:opacity-50"
               >
-                Отключить
+                {w("disconnect")}
               </button>
             </div>
           ))}
         </Group>
       ) : (
-        <p className="text-[17px] text-muted">Пока пусто. Подключите VPN, и устройство появится здесь.</p>
+        <p className="text-[17px] text-muted">{w("devices_empty")}</p>
       )}
     </Screen>
   )
@@ -359,7 +359,7 @@ export function App() {
       go("paid")
       client.invalidateQueries({ queryKey: ["me"] })
     } else if (page === "waiting") {
-      toast.error("Оплата не завершена, попробуйте ещё раз")
+      toast.error(w("not_paid"))
       go("methods")
     }
   }, [status, page, client])

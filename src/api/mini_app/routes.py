@@ -8,7 +8,7 @@ from uuid import UUID
 
 from aiogram import Bot
 from dishka.integrations.fastapi import FromDishka, inject
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fluentogram import TranslatorHub
@@ -34,7 +34,7 @@ from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
 from src.core.constants import API_V1
 from src.core.enums import PurchaseType, SubscriptionStatus
-from src.core.i18n.texts import t
+from src.core.i18n.texts import choose_language, speaking, t
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.formatters import format_username_to_url
 from src.infrastructure.billing import BillingClient, billing_price_details_to_dto
@@ -62,9 +62,11 @@ from src.services.remnawave import RemnawaveService
 from src.services.settings import SettingsService
 from src.services.subscription import SubscriptionService
 from src.services.trial_activation import Connection, load_connection
+from src.services.user import UserService
 
-from .auth import current_user
+from .auth import current_user, telegram_id
 from .checkout import CheckoutSession, can_buy, create_payment, purchase_type_for
+from .words import words
 
 PREFIX = f"{API_V1}/app"
 PRICES_AT_ONCE = 6
@@ -165,6 +167,25 @@ class Prices:
         return billing_price_details_to_dto(details)
 
 
+@router.get("/words")
+@inject
+async def app_words(
+    config: FromDishka[AppConfig],
+    bot: FromDishka[Bot],
+    user_service: FromDishka[UserService],
+    code: str = "",
+    authorization: Annotated[str, Header()] = "",
+) -> dict[str, str]:
+    """Open to anyone: the words also explain why somebody may not enter."""
+    try:
+        user = await user_service.get(telegram_id(authorization, bot.token))
+    except HTTPException:
+        user = None
+    language = user.language if user else choose_language(code, config.locales)
+    with speaking(language):
+        return {"language": language.value, **words()}
+
+
 @router.get("/me")
 @inject
 async def me(
@@ -204,7 +225,7 @@ async def me(
     else:
         card = trial_card(trial) if trial else offer_card(offer)
 
-    i18n = translator_hub.get_translator_by_locale(locale=config.default_locale)
+    i18n = translator_hub.get_translator_by_locale(locale=user.language)
     referral = billing_settings_to_dto(await billing.get_settings()).referral
     proxy = await load_proxy_view(billing, user)
     if not again:
@@ -301,7 +322,7 @@ async def methods(
     translator_hub: FromDishka[TranslatorHub],
 ) -> dict[str, Any]:
     plan = await _chosen_plan(billing, user, choice, settings_service)
-    i18n = translator_hub.get_translator_by_locale(locale=config.default_locale)
+    i18n = translator_hub.get_translator_by_locale(locale=user.language)
     prices = Prices(
         billing, experiment_service, user, await channel_incentive_service.discount_context(user)
     )

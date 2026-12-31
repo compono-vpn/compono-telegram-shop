@@ -24,7 +24,7 @@ class BaseUserDto(TrackableDto):
 
     name: str
     role: UserRole = UserRole.USER
-    language: Locale = Locale.EN
+    language: Locale = Locale.RU
 
     personal_discount: int = 0
     loyalty_discount: int = 0

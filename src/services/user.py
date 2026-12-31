@@ -15,7 +15,8 @@ from src.core.constants import (
     TIME_5M,
     TIME_10M,
 )
-from src.core.enums import Locale, UserRole
+from src.core.enums import UserRole
+from src.core.i18n.texts import choose_language, store_language
 from src.core.storage.key_builder import StorageKey, build_key
 from src.core.storage.keys import RecentActivityUsersKey
 from src.core.utils import json_utils
@@ -58,11 +59,7 @@ class UserService(BaseService):
         attribution: Optional[dict] = None,
     ) -> UserDto:
         role = UserRole.DEV if self.config.bot.dev_id == aiogram_user.id else UserRole.USER
-        language = (
-            aiogram_user.language_code
-            if aiogram_user.language_code in self.config.locales
-            else self.config.default_locale
-        )
+        language = choose_language(aiogram_user.language_code, self.config.locales)
         referral_code = generate_referral_code(
             aiogram_user.id,
             secret=self.config.crypt_key.get_secret_value(),
@@ -75,7 +72,7 @@ class UserService(BaseService):
                 "referral_code": referral_code,
                 "name": format_user_name(aiogram_user.full_name),
                 "role": role.value,
-                "language": language,
+                "language": store_language(language),
                 "source": source,
                 "attribution": attribution,
             }
@@ -97,7 +94,7 @@ class UserService(BaseService):
                 "referral_code": referral_code,
                 "name": str(remna_user.telegram_id),
                 "role": UserRole.USER.value,
-                "language": self.config.default_locale,
+                "language": store_language(self.config.default_locale),
             }
         )
 
@@ -119,6 +116,8 @@ class UserService(BaseService):
         if not changed:
             return user
 
+        if "language" in changed:
+            changed["language"] = store_language(user.language)
         billing_user = await self.billing.update_user(user.telegram_id, changed)
         updated_dto = billing_user_to_dto(billing_user)
         await self._repopulate_user_cache(user.telegram_id, updated_dto)
@@ -138,12 +137,9 @@ class UserService(BaseService):
         if user.name != new_name:
             user.name = new_name
 
-        new_language = aiogram_user.language_code
-        if user.language != new_language:
-            if new_language in self.config.locales:
-                user.language = Locale(new_language)
-            else:
-                user.language = self.config.default_locale
+        # The language is chosen once, at the first contact; later only the customer changes it.
+        if user.language not in self.config.locales:
+            user.language = self.config.default_locale
 
         if not user.prepare_changed_data():
             return None

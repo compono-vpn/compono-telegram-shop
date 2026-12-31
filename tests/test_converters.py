@@ -7,6 +7,8 @@ from decimal import Decimal
 from unittest.mock import patch
 from uuid import UUID
 
+import pytest
+
 from src.core.enums import (
     AccessMode,
     Currency,
@@ -434,11 +436,13 @@ class TestBillingUserToDto:
 
         assert dto.language == "ru"
 
-    def test_language_already_lowercase(self):
-        bu = BillingUser(TelegramID=1, Name="Test", Language="en")
-        dto = billing_user_to_dto(bu)
+    @pytest.mark.parametrize(
+        ("stored", "language"), [("EN", "ru"), ("EN-US", "en"), ("UK", "uk"), ("XX", "ru")]
+    )
+    def test_only_a_chosen_english_is_english(self, stored, language):
+        bu = BillingUser(TelegramID=1, Name="Test", Language=stored)
 
-        assert dto.language == "en"
+        assert billing_user_to_dto(bu).language == language
 
     def test_none_language_defaults_to_ru(self):
         bu = BillingUser(TelegramID=1, Name="Test", Language="")

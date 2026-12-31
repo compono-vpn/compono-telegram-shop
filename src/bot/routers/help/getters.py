@@ -7,6 +7,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from fluentogram import TranslatorRunner
 
+from src.bot.plan_screen import plan_label
 from src.core.config import AppConfig
 from src.core.utils.formatters import format_username_to_url
 from src.infrastructure.billing import BillingClient
@@ -65,7 +66,7 @@ def _topic_data(
     return {
         "person_url": _person_url(config, text.strip()),
         "plan_state": state.value,
-        "plan_name": name,
+        "plan_name": plan_label(name),
         "plan_date": date,
         "plan_until": until,
         "plan_works": state in WORKING_PLANS,

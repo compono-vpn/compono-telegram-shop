@@ -9,6 +9,7 @@ import pytest
 from tests.conftest import make_billing_client, make_config, make_user
 
 from src.core.enums import Locale, UserRole
+from src.core.i18n.texts import stored_language
 from src.infrastructure.billing.models import BillingUser
 from src.services.user import UserService
 
@@ -162,7 +163,7 @@ class TestCreate:
         await svc.create(aiogram_user)
 
         call_data = billing.create_user.call_args[0][0]
-        assert call_data["language"] == Locale.EN
+        assert stored_language(call_data["language"]) == Locale.EN
 
     async def test_invalidates_cache(self):
         billing = AsyncMock()

@@ -7,15 +7,13 @@ requires real environment variables.
 from __future__ import annotations
 
 import os
-import sys
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from typing import Any, Optional
+from typing import Optional
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
-
 
 # Provide minimal env vars so AppConfig.get() doesn't crash on import
 _TEST_ENV = {
@@ -46,13 +44,15 @@ for k, v in _TEST_ENV.items():
 
 
 # Now safe to import app modules
-from src.core.enums import PlanType, SubscriptionStatus, UserRole, Locale
+from remnapy.enums import TrafficLimitStrategy
+
+from src.core.enums import Locale, PlanType, SubscriptionStatus, UserRole
 from src.infrastructure.billing.models import (
-    BillingPriceDetails,
     BillingPersonalProxies,
     BillingPlan,
     BillingPlanDuration,
     BillingPlanPrice,
+    BillingPriceDetails,
     BillingSettings,
     BillingTGProxy,
 )
@@ -60,9 +60,6 @@ from src.models.dto.plan import PlanSnapshotDto
 from src.models.dto.subscription import BaseSubscriptionDto
 from src.models.dto.user import UserDto
 from src.services.experiment import ExperimentService
-
-from remnapy.enums import TrafficLimitStrategy
-
 
 # ---------------------------------------------------------------------------
 # Factories
@@ -190,6 +187,7 @@ def make_referral_service() -> AsyncMock:
 
 def make_config() -> MagicMock:
     config = MagicMock()
+    config.locales = [Locale.RU]
     config.bot.support_username.get_secret_value.return_value = "compono_support"
     config.bot.is_mini_app = False
     config.help_menu_enabled = False
@@ -224,7 +222,7 @@ def unwrap_inject(fn):
         for cell in fn.__closure__:
             try:
                 val = cell.cell_contents
-                if callable(val) and getattr(val, '__name__', None) == fn.__name__:
+                if callable(val) and getattr(val, "__name__", None) == fn.__name__:
                     return val
             except ValueError:
                 pass

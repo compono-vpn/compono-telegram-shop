@@ -15,6 +15,7 @@ from src.core.constants import (
     USER_KEY,
 )
 from src.core.enums import MiddlewareEventType, SystemNotificationType
+from src.core.i18n.texts import use_language
 from src.core.metrics import NEW_USERS_BY_CHANNEL_TOTAL, NEW_USERS_TOTAL
 from src.core.utils.attribution import (
     DecodedStart,
@@ -28,6 +29,7 @@ from src.core.utils.message_payload import MessagePayload
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.converters import billing_subscription_to_dto
 from src.models.dto import UserDto
+from src.services.languages import count_language
 from src.services.notification import NotificationService
 from src.services.referral import ReferralService
 from src.services.user import UserService
@@ -68,6 +70,8 @@ class UserMiddleware(EventTypedMiddleware):
             user = await self._load_user(event, aiogram_user, container)
 
         data[USER_KEY] = user
+        use_language(user.language)
+        await count_language(container, user, aiogram_user.language_code)
         data[IS_SUPER_DEV_KEY] = user.telegram_id == config.bot.dev_id
 
         return await handler(event, data)

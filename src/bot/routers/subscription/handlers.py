@@ -15,6 +15,8 @@ from loguru import logger
 from redis.asyncio import Redis
 
 from src.bot.keyboards import get_user_keyboard
+from src.bot.plan_screen import plan_for_period, plan_label, plan_title
+from src.bot.plan_screen import price_text as shown_price
 from src.bot.proxy_view import (
     PROXY_DURATION_DAYS,
     format_rub,
@@ -30,6 +32,7 @@ from src.core.enums import (
     SystemNotificationType,
     TransactionStatus,
 )
+from src.core.i18n.texts import t
 from src.core.utils.adapter import DialogDataAdapter
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.message_payload import MessagePayload
@@ -59,7 +62,6 @@ from src.services.dedicated_ip import get_choice, send_country_prompt
 from src.services.experiment import ExperimentService
 from src.services.notification import NotificationService
 from src.services.payment_nudge import (
-    format_price_text,
     remember_latest_payment,
     schedule_payment_nudge,
 )
@@ -303,8 +305,8 @@ async def _create_payment_and_get_data(
             payment_url = await create_stars_invoice_link(
                 dialog_manager.middleware_data["bot"],
                 payment_id=result.ID,
-                title=plan.name,
-                description=f"{plan.name} · {duration.days} дн.",
+                title=plan_title(plan.name),
+                description=plan_for_period(plan.name, duration.days),
                 amount=pricing.final_amount,
             )
             logger.info(f"{log(user)} Created Stars invoice link for payment '{result.ID}'")
@@ -319,8 +321,8 @@ async def _create_payment_and_get_data(
                 payment_id=result.ID,
                 telegram_id=user.telegram_id,
                 payment_url=payment_url,
-                plan_name=plan.name,
-                price_text=format_price_text(pricing.final_amount, currency),
+                plan_name=plan_label(plan.name),
+                price_text=shown_price(pricing.final_amount, currency),
                 user=user,
             )
 
@@ -444,8 +446,8 @@ async def on_buy_proxy(
         payment_url = result.URL or await create_stars_invoice_link(
             dialog_manager.middleware_data["bot"],
             payment_id=UUID(str(result.ID)),
-            title="Pro-прокси для Telegram",
-            description=f"Pro-прокси для Telegram · {PROXY_DURATION_DAYS} дн.",
+            title=t("proxy-invoice"),
+            description=f"{t('proxy-invoice')} · {t('count-days', n=PROXY_DURATION_DAYS)}",
             amount=amount,
         )
     except BillingClientError as exception:

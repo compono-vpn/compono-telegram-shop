@@ -17,6 +17,7 @@ from redis.asyncio import Redis
 
 from src.bot.keyboards import get_user_keyboard
 from src.core.enums import PlanType, PurchaseType, TransactionStatus
+from src.core.i18n.texts import speaking, t
 from src.core.metrics import STARS_RECONCILE_TOTAL
 from src.core.utils.message_payload import MessagePayload
 from src.core.utils.time import datetime_now
@@ -39,15 +40,6 @@ BUSY_LIMIT = timedelta(hours=1)
 CHECKED_KEY = "stars_reconcile_checked"
 SINCE_KEY = "stars_reconcile_since"
 ALERT_KEY = "stars_reconcile_alert:{charge_id}"
-
-REFUNDED_TEXT = (
-    "Оплата звёздами не прошла до конца, поэтому подписку оформить не получилось. Звёзды вернули "
-    "на ваш счёт. Откройте оплату заново: команда /start."
-)
-SECOND_CHARGE_TEXT = (
-    "Счёт был оплачен дважды. Звёзды за второй платёж вернули на ваш счёт, подписка "
-    "оформляется по первому."
-)
 
 
 @dataclass
@@ -164,7 +156,7 @@ class StarsReconciler:
 
         if status == TransactionStatus.CANCELED.value:
             for charge in kept:
-                await self._refund(payment_id, charge, user, REFUNDED_TEXT)
+                await self._refund(payment_id, charge, user, "stars-refunded")
         elif status in (TransactionStatus.PENDING.value, TransactionStatus.COMPLETED.value):
             await self._keep_one(payment_id, kept, transaction, user)
         else:
@@ -180,7 +172,7 @@ class StarsReconciler:
         await claim_charge(self.redis_client, payment_id, paying.charge_id)
         for charge in kept:
             if charge is not paying:
-                await self._refund(payment_id, charge, user, SECOND_CHARGE_TEXT)
+                await self._refund(payment_id, charge, user, "stars-paid-twice")
 
         if transaction.Status != TransactionStatus.PENDING.value:
             return
@@ -216,7 +208,7 @@ class StarsReconciler:
         return timedelta(0) <= current.CreatedAt - transaction.UpdatedAt <= GRANT_WINDOW
 
     async def _refund(
-        self, payment_id: UUID, charge: Charge, user: Optional[UserDto], text: str
+        self, payment_id: UUID, charge: Charge, user: Optional[UserDto], text_key: str
     ) -> None:
         try:
             await self.bot.refund_star_payment(
@@ -231,6 +223,8 @@ class StarsReconciler:
             return
         self._count("refunded", payment_id)
         try:
+            with speaking(user.language if user else None):
+                text = t(text_key)
             await self.bot.send_message(charge.user_id, text)
         except Exception:
             logger.opt(exception=True).warning(f"Could not tell {charge.user_id} about the refund")

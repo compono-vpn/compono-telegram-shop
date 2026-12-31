@@ -40,6 +40,7 @@ btn-menu-plans = { $price_from ->
     }
 btn-menu-renew = Продлить
 btn-menu-change = Сменить тариф
+btn-menu-language = 🌐 Язык · Language
 btn-menu-more = Ещё
 btn-menu-devices = Мои устройства
 btn-menu-subscription = Подписка и промокод

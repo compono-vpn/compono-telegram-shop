@@ -4,6 +4,7 @@ import { RadioGroup } from "@base-ui/react/radio-group"
 import { ChevronRight, LoaderCircle } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 import { cn } from "@/lib/utils"
+import { w } from "@/lib/words"
 
 export function Button({
   loading,
@@ -22,7 +23,7 @@ export function Button({
       )}
       {...props}
     >
-      {loading ? <LoaderCircle className="size-6 animate-spin" aria-label="Загрузка" /> : children}
+      {loading ? <LoaderCircle className="size-6 animate-spin" aria-label={w("loading")} /> : children}
     </BaseButton>
   )
 }
@@ -127,7 +128,7 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
 export function Loading() {
   return (
     <div className="flex min-h-dvh items-center justify-center" role="status">
-      <LoaderCircle className="size-8 animate-spin text-muted" aria-label="Загрузка" />
+      <LoaderCircle className="size-8 animate-spin text-muted" aria-label={w("loading")} />
     </div>
   )
 }
@@ -137,7 +138,7 @@ export function Failed(props: { text: string; action?: string; retry: () => void
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-8 text-center">
       <p className="text-lg">{props.text}</p>
       <Button onClick={props.retry} className="max-w-60">
-        {props.action ?? "Повторить"}
+        {props.action ?? w("retry")}
       </Button>
     </div>
   )

@@ -17,6 +17,7 @@ from remnapy.exceptions import NotFoundError
 from src.bot.keyboards import get_setup_checkin_keyboard, get_setup_reminder_keyboard
 from src.core.config import AppConfig
 from src.core.enums import UserNotificationType
+from src.core.i18n.texts import speaking, t
 from src.core.storage.keys import (
     PendingSetupCheckinsKey,
     PendingSetupRemindersKey,
@@ -51,8 +52,6 @@ WATCH_MAX_AGE = 72 * 60 * 60
 MAX_LATENESS = 6 * 60 * 60
 RETRY_DELAY = 10 * 60
 
-SUPPORT_TEXT = "Здравствуйте! Не получается подключить VPN."
-
 _REMINDERS_KEY = PendingSetupRemindersKey()
 _WATCH_KEY = SetupFetchWatchKey()
 _CHECKINS_KEY = PendingSetupCheckinsKey()
@@ -85,8 +84,10 @@ async def schedule_setup_followups(
     logger.debug(f"Scheduled setup follow-ups for '{telegram_id}' subscription '{subscription_id}'")
 
 
-def support_url(config: AppConfig) -> str:
-    return format_username_to_url(config.bot.support_username.get_secret_value(), SUPPORT_TEXT)
+def support_url(config: AppConfig, language: str) -> str:
+    username = config.bot.support_username.get_secret_value()
+    with speaking(language):
+        return format_username_to_url(username, t("support-cannot-connect"))
 
 
 async def _due(redis_client: Redis, key: str, now: float) -> list[tuple[str, float]]:
@@ -186,7 +187,9 @@ async def process_setup_reminders(
                 dedup_key=f"sub-{subscription_id}",
                 payload=MessagePayload(
                     i18n_key="ntf-event-setup-reminder-24h",
-                    reply_markup=get_setup_reminder_keyboard(connect_url, support_url(config)),
+                    reply_markup=get_setup_reminder_keyboard(
+                        connect_url, support_url(config, user.language)
+                    ),
                     auto_delete_after=None,
                     add_close_button=False,
                 ),

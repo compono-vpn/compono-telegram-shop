@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from loguru import logger
 
 from src.core.enums import PlanType, SubscriptionStatus, TransactionStatus
+from src.core.i18n.texts import t
 from src.core.utils.time import datetime_now
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.models import BillingTransaction
@@ -27,16 +28,7 @@ EXPIRY_TOLERANCE = timedelta(days=1)
 ACTIVATION_GRACE = timedelta(minutes=5)
 MANUAL_GRANT = "MANUAL_GRANT"
 
-COUNTRY_LABELS = {
-    "CH": "🇨🇭 Швейцария",
-    "DE": "🇩🇪 Германия",
-    "FI": "🇫🇮 Финляндия",
-    "GB": "🇬🇧 Великобритания",
-    "LT": "🇱🇹 Литва",
-    "NL": "🇳🇱 Нидерланды",
-    "NO": "🇳🇴 Норвегия",
-    "SE": "🇸🇪 Швеция",
-}
+COUNTRIES = frozenset({"CH", "DE", "FI", "GB", "LT", "NL", "NO", "SE"})
 
 
 class PlanState(StrEnum):
@@ -217,7 +209,7 @@ async def check_servers(remnawave_service: RemnawaveService) -> ServersCheck:
     if not countries:
         return ServersCheck(ServersState.UNKNOWN)
     down = tuple(
-        COUNTRY_LABELS.get(code, code)
+        t(f"country-{code.lower()}") if code in COUNTRIES else code
         for code, nodes in sorted(countries.items())
         if not any(nodes)
     )

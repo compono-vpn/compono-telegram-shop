@@ -9,6 +9,7 @@ from loguru import logger
 from redis.asyncio import Redis
 
 from src.core.enums import TransactionStatus
+from src.core.i18n.texts import t
 from src.core.utils.formatters import format_user_log as log
 from src.infrastructure.billing import BillingClient
 from src.models.dto import UserDto
@@ -18,24 +19,6 @@ from src.services.stars_charges import already_refunded, claim_charge, first_cha
 router = Router(name=__name__)
 
 
-# Shown by Telegram when the invoice can no longer be paid (max 255 characters).
-STALE_INVOICE_ERROR = "Этот счёт уже оплачен или устарел. Откройте оплату заново: команда /start."
-RETRY_ERROR = "Не получилось проверить счёт. Попробуйте ещё раз через минуту."
-ALREADY_PAID_ERROR = (
-    "Этот счёт уже оплачен, подписка оформляется. Подождите пару минут, платить ещё раз не нужно."
-)
-UNCOMPLETED_PAYMENT_TEXT = (
-    "Этот счёт уже был закрыт, поэтому подписку оформить не получилось. Звёзды вернули на ваш "
-    "счёт. Откройте оплату заново: команда /start."
-)
-SECOND_CHARGE_TEXT = (
-    "Этот счёт уже был оплачен, поэтому второй платёж не нужен. Звёзды за него вернули на ваш "
-    "счёт. Подписка оформляется по первому платежу."
-)
-PAYMENT_RECEIVED_TEXT = (
-    "Оплата получена, подписка оформляется. Это может занять несколько минут, платить ещё раз "
-    "не нужно. Если подписка не появится в течение часа, напишите в @compono_support."
-)
 # Waits between billing retries after a successful Stars payment (3 attempts in all).
 HANDLE_FREE_RETRY_DELAYS = (1, 3)
 # handle-free only queues a Kafka event; billing's consumer completes the payment a moment later.
@@ -61,7 +44,7 @@ async def on_pre_checkout(
         payment_id = UUID(pre_checkout_query.invoice_payload or "")
     except ValueError:
         logger.warning(f"{log(user)} Pre-checkout query rejected: bad payload")
-        await pre_checkout_query.answer(ok=False, error_message=STALE_INVOICE_ERROR)
+        await pre_checkout_query.answer(ok=False, error_message=t("invoice-stale"))
         return
 
     try:
@@ -70,7 +53,7 @@ async def on_pre_checkout(
         logger.opt(exception=True).warning(
             f"{log(user)} Pre-checkout query for '{payment_id}' rejected: billing lookup failed"
         )
-        error = RETRY_ERROR
+        error = t("invoice-retry")
     if error:
         await pre_checkout_query.answer(ok=False, error_message=error)
         return
@@ -97,12 +80,12 @@ async def _pre_checkout_error(
             f"{log(user)} Pre-checkout query for '{payment_id}' rejected: already charged, "
             f"billing is still completing it"
         )
-        return ALREADY_PAID_ERROR
+        return t("invoice-already-paid")
     elif await new_purchase_superseded(billing, transaction):
         reason = "a subscription was created after this NEW payment"
     if reason:
         logger.warning(f"{log(user)} Pre-checkout query for '{payment_id}' rejected: {reason}")
-        return STALE_INVOICE_ERROR
+        return t("invoice-stale")
     return None
 
 
@@ -136,7 +119,7 @@ async def on_successful_payment(
         )
         if not refunded:
             await _refund(bot, user, payment_id, charge_id)
-        await message.answer(SECOND_CHARGE_TEXT)
+        await message.answer(t("stars-second-charge"))
         return
 
     # Telegram has already taken the stars: a failed billing call must not lose the order.
@@ -171,14 +154,14 @@ async def on_successful_payment(
     )
     if not refunded:
         await _refund(bot, user, payment_id, charge_id)
-    await message.answer(UNCOMPLETED_PAYMENT_TEXT)
+    await message.answer(t("stars-uncompleted"))
 
 
 async def _say_payment_received(message: Message, user: UserDto) -> None:
     """The error handler only opens the main menu: say the money arrived, or the user may buy the
     same plan again while billing is still completing this one."""
     try:
-        await message.answer(PAYMENT_RECEIVED_TEXT)
+        await message.answer(t("stars-received"))
     except Exception:
         logger.opt(exception=True).warning(f"{log(user)} Could not say the payment arrived")
 

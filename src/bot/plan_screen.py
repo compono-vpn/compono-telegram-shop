@@ -13,7 +13,8 @@ from typing import Any, Optional
 from remnapy.enums.users import TrafficLimitStrategy
 
 from src.bot.banner_card import Card, TableCard, banner
-from src.core.i18n.texts import t
+from src.core.enums import Locale
+from src.core.i18n.texts import current_language, t
 from src.core.utils.time import MSK
 from src.services.dedicated_ip import is_ultra_tag
 from src.services.payment_nudge import format_price_text
@@ -82,6 +83,12 @@ def plan_title(name: str) -> str:
     return t(key) if key else title
 
 
+def plan_label(name: str) -> str:
+    """The plan's name as billing has it, or its translation where the customer reads another
+    language."""
+    return name if current_language() == Locale.RU else plan_title(name)
+
+
 def period_phrase(days: int) -> str:
     if days == -1:
         return t("for-forever")
@@ -96,7 +103,10 @@ def plan_for_period(name: str, days: int) -> str:
 
 
 def price_text(amount: Decimal | str, currency: str) -> str:
-    return format_price_text(amount, currency).replace(".", ",")
+    text = format_price_text(amount, currency)
+    if current_language() != Locale.EN:
+        return text.replace(".", ",")
+    return f"${text.removesuffix(' $')}" if text.endswith(" $") else text
 
 
 @dataclass

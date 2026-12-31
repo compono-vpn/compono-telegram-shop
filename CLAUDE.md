@@ -43,6 +43,14 @@ The owner approved the wording of every menu on 2026-12-31. The words of banners
 translator is at hand, and `banner("name", ...)` turns `card-name` (`small line | big word | line below`) into a `Card`.
 A new character needs the fonts below.
 
+Languages: `APP_LOCALES` lists what is offered (ru, en, uk, uz, kk have every customer text; `tests/test_languages.py`
+fails when one is missing or a banner cannot be drawn). A text without a translation falls back to Russian, which is on
+purpose for admin texts and for the price, outage and server broadcasts. The language is chosen once, at first contact
+(`choose_language`), and changed only by the customer: «Ещё» → «Язык», or the one button on the first screen. The
+database default is `EN`, so a chosen English is stored as `EN-US` and a plain `EN` reads as Russian. Code that writes
+to a customer outside an update wraps `t()` in `speaking(user.language)`. Server names in the VPN app are Russian for
+everyone, so texts keep them. `bot_user_languages_total{telegram,shown}` counts languages, never who has which.
+
 A banner is a `Card` or `TableCard` (`src/bot/banner_card.py`): Pillow writes the customer's own price and days on the
 art in `src/bot/banner_art/`, one PNG per content in the temp directory. The art comes from HTML
 (`docs/banners/base.html`, `render.js`); the fonts are a subset of Inter, so a new character has to be added to them.

@@ -1,3 +1,5 @@
+from typing import Any
+
 from aiogram import F, Router
 from aiogram.filters import CommandStart
 from aiogram.types import CallbackQuery, Message
@@ -16,8 +18,10 @@ from src.bot.routers.subscription.handlers import (
     SHOW_PLANS_KEY,
 )
 from src.bot.states import Dashboard, MainMenu, Subscription
+from src.core.config import AppConfig
 from src.core.constants import USER_KEY
-from src.core.enums import MediaType
+from src.core.enums import Locale, MediaType
+from src.core.i18n.texts import other_language, t
 from src.core.metrics import TV_PAIR_TOTAL
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.message_payload import MessagePayload
@@ -31,6 +35,7 @@ from src.services.referral import ReferralService
 from src.services.remnawave import BetaTesterEnrollmentResult, RemnawaveService
 from src.services.tv_pair import code_from_start_text, confirm_keyboard, display_code
 from src.services.tv_pair import log_code as log_tv_code
+from src.services.user import UserService
 from src.services.widgets import WidgetService
 
 router = Router(name=__name__)
@@ -226,7 +231,7 @@ async def on_get_trial(
     try:
         await billing.create_trial_subscription(user.telegram_id, billing_plan.ID)
         _record_trial_activation(experiment_service, user)
-        await callback.answer("Пробный период активирован")
+        await callback.answer(t("trial-activated"))
         await dialog_manager.start(
             state=Subscription.TRIAL,
             mode=StartMode.RESET_STACK,
@@ -407,3 +412,38 @@ async def on_menu_renew(
     await dialog_manager.start(
         Subscription.MAIN, data={FROM_MENU_KEY: True, CHOOSE_PERIOD_KEY: True}
     )
+
+
+async def _speak(dialog_manager: DialogManager, user_service: UserService, locale: Locale) -> None:
+    user: UserDto = dialog_manager.middleware_data[USER_KEY]
+    user.language = locale
+    await user_service.update(user)
+    # A fresh update: the texts of this one are bound to the old language.
+    await dialog_manager.bg().start(MainMenu.MAIN, mode=StartMode.RESET_STACK)
+
+
+@inject
+async def on_language(
+    callback: CallbackQuery,
+    widget: Any,
+    dialog_manager: DialogManager,
+    code: str,
+    config: FromDishka[AppConfig],
+    user_service: FromDishka[UserService],
+) -> None:
+    if code in config.locales:
+        await _speak(dialog_manager, user_service, Locale(code))
+
+
+@inject
+async def on_other_language(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    config: FromDishka[AppConfig],
+    user_service: FromDishka[UserService],
+) -> None:
+    user: UserDto = dialog_manager.middleware_data[USER_KEY]
+    locale = other_language(user.language, callback.from_user.language_code, config.locales)
+    if locale:
+        await _speak(dialog_manager, user_service, locale)

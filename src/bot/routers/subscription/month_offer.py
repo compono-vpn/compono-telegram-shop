@@ -6,7 +6,7 @@ from typing import Optional
 
 from loguru import logger
 
-from src.bot.plan_screen import MONTH_DAYS, price_text, split_name
+from src.bot.plan_screen import MONTH_DAYS, price_text
 from src.core.enums import PurchaseType
 from src.infrastructure.billing import BillingClient, billing_price_details_to_dto
 from src.models.dto import PlanDto, UserDto
@@ -24,10 +24,6 @@ class MonthOffer:
     price: str
     discount_percent: int = 0
     days: int = MONTH_DAYS
-
-    @property
-    def title(self) -> str:
-        return split_name(self.plan.name)[1]
 
 
 async def month_offer(

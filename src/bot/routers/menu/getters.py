@@ -19,9 +19,9 @@ from src.bot.proxy_view import (
 from src.bot.routers.subscription.month_offer import MonthOffer, month_offer
 from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
-from src.core.enums import ReferralLevel, SubscriptionStatus
+from src.core.enums import Locale, ReferralLevel, SubscriptionStatus
 from src.core.exceptions import MenuRenderingError
-from src.core.i18n.texts import t
+from src.core.i18n.texts import language_name, other_language, t
 from src.core.utils.formatters import (
     format_username_to_url,
     i18n_format_device_limit,
@@ -122,8 +122,14 @@ async def menu_getter(
         else:
             card = offer_card(offer)
         saw_screen(user, "menu")
+        sender = getattr(dialog_manager.event, "from_user", None)
+        other = other_language(
+            user.language, getattr(sender, "language_code", None), config.locales
+        )
 
         return {
+            "other_language": other,
+            "other_language_name": language_name(other) if other else "",
             "card": card,
             "status": subscription.get_status if subscription else None,
             "reset_time": subscription.get_expire_time if subscription else False,
@@ -268,6 +274,7 @@ async def info_getter(
     **kwargs: Any,
 ) -> dict[str, Any]:
     domain = app_config.hydra_primary_domain
+    site = "ru" if user.language == Locale.RU else "en"
     proxy_view = await load_proxy_view(billing, user)
     is_beta_tester = 0
     if user.current_subscription:
@@ -285,8 +292,17 @@ async def info_getter(
         "is_beta_tester": is_beta_tester,
         "tg_proxy_available": bool(proxy_view.proxies) or proxy_view.entitled,
         "ios_app_url": SubscriptionService.build_ios_app_url(app_config.website_url),
-        "privacy_url": f"https://{domain}/ru/privacy/",
-        "terms_url": f"https://{domain}/ru/terms/",
+        "privacy_url": f"https://{domain}/{site}/privacy/",
+        "terms_url": f"https://{domain}/{site}/terms/",
+        "has_languages": len(app_config.locales) > 1,
+    }
+
+
+async def language_getter(config: AppConfig, **kwargs: Any) -> dict[str, Any]:
+    return {
+        "languages": [
+            {"code": locale.value, "name": language_name(locale)} for locale in config.locales
+        ]
     }
 
 
