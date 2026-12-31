@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from src.bot.banner_card import Card
 from src.bot.plan_screen import (
@@ -13,11 +13,13 @@ from src.bot.plan_screen import (
     plural_ru,
     split_name,
 )
-from src.bot.routers.subscription.month_offer import MonthOffer
 from src.core.enums import SubscriptionStatus
 from src.core.utils.time import datetime_now
 from src.infrastructure.billing.models import BillingPlan
 from src.models.dto.subscription import BaseSubscriptionDto
+
+if TYPE_CHECKING:
+    from src.bot.routers.subscription.month_offer import MonthOffer
 
 ENDED = {
     SubscriptionStatus.EXPIRED: ("Закончился", "продлите, чтобы VPN работал"),

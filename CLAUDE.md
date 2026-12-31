@@ -47,6 +47,19 @@ screen, for the next step; the others keep the default style.
 the payment link itself is a URL button, so the bot never sees it.
 Tests: `tests/test_banner_card.py`, `test_menu_getter.py`, `test_menu_dialog.py`, `test_plans_prices.py`.
 
+## Mini app (`miniapp/`, `src/api/mini_app/`): `APP_MINI_APP_FOR`, `NOBODY` by default
+
+React app (Vite, Tailwind, Base UI) served by the bot itself under `/api/v1/app/`, so the existing ingress reaches it and
+it shares prices, experiments, payment creation and reminders with the dialogs. `ADMINS` puts the chat menu button only
+into the `BOT_DEV_ID` chat and answers privileged users only; `EVERYONE` sets it for all chats. Going back from
+`EVERYONE` leaves the button in Telegram until it is reset with `setChatMenuButton`.
+Every request carries Telegram's signed `initData` (`Authorization: tma ...`, at most 24 hours old); the app never sends a
+user id, a price or a purchase type. `checkout.py` hands the bot's own `_create_payment_and_get_data` a stand-in for the
+dialog manager. A free order is finished in the bot. The Telegram script is bundled from npm, not loaded from telegram.org.
+Screens count as `app_home`, `app_plans`, `app_payment_method`, `app_confirm` in `bot_screen_views_total`.
+Work on it: `cd miniapp && npm ci && npm run build` (type check included). Tests: `tests/test_mini_app.py`,
+`tests/e2e/test_mini_app_e2e.py`.
+
 ## Crypto (COM-232): `APP_BOT_CRYPTO_PAYMENTS`, off by default
 
 `APP_BOT_CRYPTO_PAYMENTS=true` (needs the ruble mode too) offers billing's active BOT/ALL `PLAIDLY` row last in the

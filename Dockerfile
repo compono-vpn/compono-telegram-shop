@@ -1,3 +1,15 @@
+FROM node:22.23.4-slim AS miniapp
+
+WORKDIR /miniapp
+
+COPY miniapp/package.json miniapp/package-lock.json ./
+
+RUN npm ci --no-audit --no-fund
+
+COPY miniapp ./
+
+RUN npm run build
+
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
 
 WORKDIR /opt/compono-shop
@@ -35,6 +47,7 @@ ENV PYTHONPATH=/opt/compono-shop
 COPY ./src ./src
 COPY ./estimand_sdk ./estimand_sdk
 COPY ./assets /opt/compono-shop/assets.default
+COPY --from=miniapp /miniapp/dist ./miniapp/dist
 COPY ./docker-entrypoint.sh ./docker-entrypoint.sh
 
 RUN chmod +x ./docker-entrypoint.sh

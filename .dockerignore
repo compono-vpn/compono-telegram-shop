@@ -1,4 +1,6 @@
 .venv
+miniapp/node_modules
+miniapp/dist
 __pycache__
 *.pyc
 *.pyo

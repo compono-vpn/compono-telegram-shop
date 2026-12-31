@@ -7,7 +7,9 @@ from src.api.endpoints import (
     TelegramWebhookEndpoint,
     health_router,
 )
+from src.api.mini_app.routes import PREFIX, register_mini_app
 from src.core.config import AppConfig
+from src.core.enums import MiniAppAudience
 from src.lifespan import lifespan
 
 
@@ -24,11 +26,15 @@ def create_app(config: AppConfig, dispatcher: Dispatcher) -> FastAPI:
     @app.middleware("http")
     async def no_cache_api(request: Request, call_next):
         response: Response = await call_next(request)
-        if request.url.path.startswith("/api/"):
+        if request.url.path.startswith(f"{PREFIX}/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return response
 
     app.include_router(health_router)
+    if config.mini_app_for != MiniAppAudience.NOBODY:
+        register_mini_app(app, config.mini_app_dir)
     app.mount("/metrics", make_asgi_app())
 
     telegram_webhook_endpoint = TelegramWebhookEndpoint(

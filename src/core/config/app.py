@@ -5,8 +5,8 @@ from typing import Self
 from pydantic import Field, SecretStr, field_validator
 from pydantic_core.core_schema import FieldValidationInfo
 
-from src.core.constants import API_V1, ASSETS_DIR, DOMAIN_REGEX, PAYMENTS_WEBHOOK_PATH
-from src.core.enums import Locale, PaymentGatewayType
+from src.core.constants import API_V1, ASSETS_DIR, BASE_DIR, DOMAIN_REGEX, PAYMENTS_WEBHOOK_PATH
+from src.core.enums import Locale, MiniAppAudience, PaymentGatewayType
 from src.core.utils.types import LocaleList, StringList
 
 from .base import BaseConfig
@@ -90,6 +90,8 @@ class AppConfig(BaseConfig, env_prefix="APP_"):
     website_url: str = "https://componovpn.com"
 
     widgets_enabled: bool = False
+    mini_app_for: MiniAppAudience = MiniAppAudience.NOBODY
+    mini_app_dir: Path = BASE_DIR / "miniapp" / "dist"
     # «Помощь» opens the bot's help menu (COM-230) instead of the support chat. Off until the owner
     # approves the texts in assets/translations/ru/help.ftl.
     help_menu_enabled: bool = False

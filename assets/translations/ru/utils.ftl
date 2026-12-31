@@ -34,6 +34,8 @@ referral-invite-message =
     { $url }
 
 
+app-invite-message = Быстрый и стабильный VPN. По этой ссылке скидка { $invitee_discount }% на первую оплату.
+
 # Headers
 hdr-user = <b>👤 Пользователь:</b>
 hdr-user-profile = <b>👤 Профиль:</b>

@@ -305,6 +305,12 @@ class AccessMode(UpperStrEnum):
     RESTRICTED = auto()  # All actions are completely forbidden
 
 
+class MiniAppAudience(UpperStrEnum):
+    NOBODY = auto()
+    ADMINS = auto()
+    EVERYONE = auto()
+
+
 class Command(Enum):
     START = BotCommand(command="start", description="cmd-start")
     PAYSUPPORT = BotCommand(command="paysupport", description="cmd-paysupport")

@@ -16,6 +16,7 @@ from src.core.enums import SystemNotificationType
 from src.core.metrics import BOT_INFO
 from src.core.utils.message_payload import MessagePayload
 from src.services.command import CommandService
+from src.services.mini_app_button import set_mini_app_button
 from src.services.notification import NotificationService
 from src.services.remnawave import RemnawaveService
 from src.services.settings import SettingsService
@@ -61,6 +62,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await telegram_webhook_endpoint.startup()
 
     bot: Bot = await container.get(Bot)
+    await set_mini_app_button(bot, config)
     bot_info = await bot.get_me()
     states: dict[Optional[bool], str] = {True: "Enabled", False: "Disabled", None: "Unknown"}
 

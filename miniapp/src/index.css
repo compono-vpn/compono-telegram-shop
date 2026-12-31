@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter/wght.css";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --color-background: #141414;
+  --color-card: #212121;
+  --color-border: #333333;
+  --color-foreground: #fffdf5;
+  --color-muted: #a3a29c;
+  --color-primary: #ffd600;
+  --color-primary-foreground: #181818;
+}
+
+@layer base {
+  html {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    overscroll-behavior-y: none;
+  }
+  button,
+  a {
+    touch-action: manipulation;
+    user-select: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
