@@ -100,8 +100,20 @@ async def test_home_shows_the_same_card_as_the_bot(shop: ShopE2E) -> None:
     _, paid = await call(shop, PAID, "GET", "me")
 
     assert trial["card"]["label"] == "Пробный период" and trial["buy"] == "Купить от 119 ₽"
-    assert paid["card"]["label"].startswith("Старт до ") and paid["buy"] == "Продлить"
+    assert paid["card"]["label"].startswith("«Старт» оплачен до ") and paid["buy"] == "Продлить"
     assert "/connect/" in paid["connect_url"]
+
+
+async def test_without_traffic_the_app_offers_another_plan(shop: ShopE2E) -> None:
+    subscription = shop.billing.subscriptions[PAID]
+    subscription["Status"] = "LIMITED"
+    try:
+        _, me = await call(shop, PAID, "GET", "me")
+    finally:
+        subscription["Status"] = "ACTIVE"
+
+    assert me["card"]["big"] == "0 ГБ"
+    assert me["buy"] == "Сменить тариф" and me["out_of_traffic"] and not me["connect_first"]
 
 
 async def test_plans_say_when_a_plan_replaces_the_current_one(shop: ShopE2E) -> None:
@@ -110,14 +122,15 @@ async def test_plans_say_when_a_plan_replaces_the_current_one(shop: ShopE2E) -> 
 
     assert [d["price"] for d in new["plans"][0]["durations"]] == ["119 ₽", "319 ₽", "579 ₽", "999 ₽"]
     assert new["plans"][0]["durations"][3]["monthly"] == "83 ₽ в месяц"
-    assert not any(plan["changes"] for plan in new["plans"])
-    assert [plan["changes"] for plan in paid["plans"]] == [False, True, True]
+    assert not any(plan["change_note"] for plan in new["plans"])
+    assert [bool(plan["change_note"]) for plan in paid["plans"]] == [False, True, True]
+    assert "дни сохранятся" in paid["plans"][1]["change_note"]
 
 
 async def test_methods_keep_the_bot_order_with_crypto_last(shop: ShopE2E) -> None:
     _, data = await call(shop, NEW, "POST", "methods", {"plan_id": 1, "days": 30})
 
-    assert data["title"] == "Старт на месяц"
+    assert data["title"] == "«Старт» на месяц"
     assert [m["price"] for m in data["methods"]] == ["119 ₽", "119 ★", "1,49 $"]
 
 

@@ -19,14 +19,12 @@ from redis.asyncio import Redis
 from src.bot.banner_card import Card
 from src.bot.menu_card import offer_card, subscription_card, trial_card
 from src.bot.plan_screen import (
-    DEDICATED_IP_CELL,
     MONTH_DAYS,
-    format_devices,
+    format_limits,
     format_period,
-    format_traffic,
-    period_phrase,
+    plan_for_period,
+    plan_title,
     price_text,
-    split_name,
 )
 from src.bot.proxy_view import free_url, load_proxy_view, primary_desktop_url, primary_phone_url
 from src.bot.routers.menu.handlers import _record_trial_activation
@@ -35,7 +33,8 @@ from src.bot.routers.subscription.month_offer import MonthOffer, month_offer
 from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
 from src.core.constants import API_V1
-from src.core.enums import PurchaseType
+from src.core.enums import PurchaseType, SubscriptionStatus
+from src.core.i18n.texts import t
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.formatters import format_username_to_url
 from src.infrastructure.billing import BillingClient, billing_price_details_to_dto
@@ -62,6 +61,7 @@ from src.services.referral import ReferralService
 from src.services.remnawave import RemnawaveService
 from src.services.settings import SettingsService
 from src.services.subscription import SubscriptionService
+from src.services.trial_activation import Connection, load_connection
 
 from .auth import current_user
 from .checkout import CheckoutSession, can_buy, create_payment, purchase_type_for
@@ -87,20 +87,30 @@ def _card(card: Card) -> dict[str, str]:
     return {"label": card.label, "big": card.big, "sub": card.sub}
 
 
-def _limits(plan: PlanDto) -> str:
-    limits = f"{format_traffic(plan.traffic_limit)}, {format_devices(plan.device_limit)}"
-    return f"{limits}, {DEDICATED_IP_CELL}" if is_ultra_tag(getattr(plan, "tag", None)) else limits
-
-
 def _coin() -> str:
     asset = offered_crypto_assets()[0]
-    return f"{asset.token}, сеть {asset.chain.capitalize()}"
+    return t("coin-network", coin=asset.token, network=asset.chain.capitalize())
 
 
-def _buy_label(paid: bool, offer: Optional[MonthOffer]) -> str:
+def _change_note(user: UserDto, plan: PlanDto) -> str:
+    if purchase_type_for(user, plan.id) != PurchaseType.CHANGE:
+        return ""
+    current = user.current_subscription
+    return t("change-note-endless" if current and current.is_unlimited else "change-note")
+
+
+def _connect_label(connection: Connection) -> str:
+    if not connection.used:
+        return t("btn-menu-connect")
+    return t("btn-menu-connect-more" if connection.has_room else "btn-menu-guide")
+
+
+def _buy_label(paid: bool, out_of_traffic: bool, offer: Optional[MonthOffer]) -> str:
+    if out_of_traffic:
+        return t("btn-menu-change")
     if paid:
-        return "Продлить"
-    return f"Купить от {offer.price}" if offer else "Купить"
+        return t("btn-menu-renew")
+    return t("btn-app-buy-from", price=offer.price) if offer else t("btn-app-buy")
 
 
 async def _purchases_open(user: UserDto, settings_service: SettingsService) -> bool:
@@ -165,12 +175,17 @@ async def me(
     channel_incentive_service: FromDishka[ChannelIncentiveService],
     referral_service: FromDishka[ReferralService],
     settings_service: FromDishka[SettingsService],
+    remnawave_service: FromDishka[RemnawaveService],
     translator_hub: FromDishka[TranslatorHub],
     again: bool = False,
 ) -> dict[str, Any]:
     subscription = user.current_subscription
     paid = bool(subscription and not subscription.is_trial)
     active = bool(subscription and subscription.is_active)
+    # Renewing does not reset the traffic, so only another plan helps.
+    out_of_traffic = bool(
+        paid and subscription and subscription.get_status == SubscriptionStatus.LIMITED
+    )
     buying = await _purchases_open(user, settings_service)
 
     trial = None
@@ -181,8 +196,11 @@ async def me(
     if buying and not paid:
         offer = await month_offer(billing, experiment_service, channel_incentive_service, user)
 
+    connection = Connection()
+    if active:
+        connection = await load_connection(user, remnawave_service, billing)
     if subscription:
-        card = subscription_card(subscription, offer)
+        card = subscription_card(subscription, offer, connection.used)
     else:
         card = trial_card(trial) if trial else offer_card(offer)
 
@@ -194,11 +212,14 @@ async def me(
     return {
         "card": _card(card),
         "trial": bool(trial),
-        "buy": _buy_label(paid, offer) if buying else "",
+        "buy": _buy_label(paid, out_of_traffic, offer) if buying else "",
         "plan_id": subscription.plan.id if paid and subscription else None,
+        "out_of_traffic": out_of_traffic,
         "connect_url": SubscriptionService.build_connect_url(subscription.url, config.website_url)
         if active and subscription and subscription.url
         else "",
+        "connect_label": _connect_label(connection),
+        "connect_first": active and not connection.used,
         "has_devices": bool(active and subscription and subscription.has_devices_limit),
         "proxy_url": (
             (primary_phone_url(proxy) or primary_desktop_url(proxy)) if proxy.entitled else ""
@@ -243,7 +264,7 @@ async def plans(
         if days > MONTH_DAYS and pricing.final_amount > 0:
             months = Decimal(12) if days == 365 else Decimal(days) / MONTH_DAYS
             each = (Decimal(str(pricing.final_amount)) / months).quantize(Decimal(1))
-            monthly = f"{price_text(each, currency)} в месяц"
+            monthly = t("price-monthly", price=price_text(each, currency))
         return {
             "days": days,
             "period": format_period(days),
@@ -256,9 +277,9 @@ async def plans(
         durations = await asyncio.gather(*(duration(plan, d.days) for d in plan.durations))
         return {
             "id": plan.id,
-            "title": split_name(plan.name)[1],
-            "limits": _limits(plan),
-            "changes": purchase_type_for(user, plan.id) == PurchaseType.CHANGE,
+            "title": plan_title(plan.name),
+            "limits": format_limits(plan, own_ip=is_ultra_tag(getattr(plan, "tag", None))),
+            "change_note": _change_note(user, plan),
             "durations": [priced for priced in durations if priced],
         }
 
@@ -305,8 +326,8 @@ async def methods(
         )
     saw_screen(user, "app_payment_method")
     return {
-        "title": f"{split_name(plan.name)[1]} {period_phrase(choice.days)}",
-        "changes": purchase_type_for(user, plan.id) == PurchaseType.CHANGE,
+        "title": plan_for_period(plan.name, choice.days),
+        "change_note": _change_note(user, plan),
         "methods": rows,
     }
 
@@ -399,7 +420,7 @@ async def start_trial(
 def _device(device: Any) -> dict[str, Optional[str]]:
     return {
         "id": device.hwid,
-        "title": device.device_model or device.platform or "Устройство",
+        "title": device.device_model or device.platform or "VPN",
         "sub": device.platform if device.device_model else None,
     }
 

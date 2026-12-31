@@ -6,9 +6,11 @@ from dataclasses import astuple, dataclass
 from functools import lru_cache
 from html import escape
 from pathlib import Path
-from typing import Union
+from typing import Any, Union
 
 from PIL import Image, ImageDraw, ImageFont
+
+from src.core.i18n.texts import t
 
 ART_DIR = Path(__file__).parent / "banner_art"
 CACHE_DIR = Path(tempfile.gettempdir()) / "compono-banners"
@@ -50,6 +52,12 @@ class TableCard:
 
 
 AnyCard = Union[Card, TableCard]
+
+
+def banner(key: str, **values: Any) -> Card:
+    """A `card-` text: small line | big word | line below."""
+    label, big, below = (part.strip() for part in t(f"card-{key}", **values).split("|"))
+    return Card(label, big, below)
 
 
 @lru_cache(maxsize=64)

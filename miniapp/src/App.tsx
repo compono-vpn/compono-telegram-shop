@@ -71,18 +71,21 @@ function Home({ me, go }: { me: Me; go: (page: Page) => void }) {
   ) : (
     me.buy && <Button onClick={() => go("plans")}>{me.buy}</Button>
   )
+  const connect = () => openLink(me.connect_url)
+  const connectFirst = me.connect_first && me.connect_url
 
   return (
-    <Screen footer={first}>
+    <Screen footer={connectFirst ? <Button onClick={connect}>{me.connect_label}</Button> : first}>
       <Hero card={me.card} />
       <div className="space-y-4">
         {(me.connect_url || me.has_devices || (me.trial && me.buy)) && (
           <Group>
-            {me.connect_url && (
-              <LinkRow onClick={() => openLink(me.connect_url)}>Подключить устройство</LinkRow>
+            {me.connect_url && !connectFirst && (
+              <LinkRow onClick={connect}>{me.connect_label}</LinkRow>
             )}
+            {connectFirst && me.buy && <LinkRow onClick={() => go("plans")}>{me.buy}</LinkRow>}
             {me.has_devices && <LinkRow onClick={() => go("devices")}>Мои устройства</LinkRow>}
-            {me.trial && me.buy && <LinkRow onClick={() => go("plans")}>Все тарифы</LinkRow>}
+            {me.trial && me.buy && <LinkRow onClick={() => go("plans")}>Другие тарифы</LinkRow>}
           </Group>
         )}
         <Group>
@@ -99,6 +102,7 @@ function Home({ me, go }: { me: Me; go: (page: Page) => void }) {
 
 function Plans(props: {
   current: number | null
+  outOfTraffic: boolean
   choice: Choice | null
   choose: (choice: Choice) => void
   next: () => void
@@ -110,9 +114,11 @@ function Plans(props: {
   if (!plans.length)
     return <Failed text="Тарифы сейчас недоступны" retry={() => refetch()} />
 
+  const own = plans.findIndex((p) => p.id === props.current)
   const plan =
     plans.find((p) => p.id === props.choice?.plan_id) ??
-    plans.find((p) => p.id === props.current) ??
+    (props.outOfTraffic ? plans[own + 1] : undefined) ??
+    plans[own] ??
     plans[0]
   const duration =
     plan.durations.find((d) => d.days === props.choice?.days) ?? plan.durations[0]
@@ -142,7 +148,7 @@ function Plans(props: {
       {props.current && !plans.some((p) => p.id === props.current) && (
         <p className="mt-3 text-[15px]">Ваш тариф больше не продаётся, выберите другой.</p>
       )}
-      {plan.changes && <ChangeWarning />}
+      {plan.change_note && <Note text={plan.change_note} />}
       <Heading>Срок</Heading>
       <Options
         label="Срок"
@@ -159,11 +165,7 @@ function Plans(props: {
   )
 }
 
-const ChangeWarning = () => (
-  <p className="mt-3 text-[15px] text-muted">
-    Текущая подписка будет заменена выбранной без пересчёта оставшегося срока.
-  </p>
-)
+const Note = ({ text }: { text: string }) => <p className="mt-3 text-[15px] text-muted">{text}</p>
 
 function Methods({ choice, onPay }: { choice: Choice; onPay: (payment: Payment) => void }) {
   const [picked, setPicked] = useState("")
@@ -197,9 +199,7 @@ function Methods({ choice, onPay }: { choice: Choice; onPay: (payment: Payment) 
     >
       <p className="pt-10 text-[17px] text-muted">{data.title}</p>
       <h1 className="text-6xl font-extrabold leading-tight tracking-tighter">{method.price}</h1>
-      {data.changes && (
-        <ChangeWarning />
-      )}
+      {data.change_note && <Note text={data.change_note} />}
       <Heading>Способ оплаты</Heading>
       <Options
         label="Способ оплаты"
@@ -238,21 +238,28 @@ const launch = (payment: Payment, onCancel: () => void) =>
     : openLink(payment.url)
 
 function Paid({ me, ready, home }: { me: Me; ready: boolean; home: () => void }) {
+  const connect = ready && me.connect_first && me.connect_url
   return (
     <Screen
       footer={
-        <Button onClick={() => (me.connect_url ? openLink(me.connect_url) : home())}>
-          {me.connect_url ? "Подключить устройство" : "На главную"}
-        </Button>
+        connect ? (
+          <div className="space-y-2">
+            <Button onClick={() => openLink(connect)}>{me.connect_label}</Button>
+            <Button onClick={home} className="bg-card text-foreground">
+              На главную
+            </Button>
+          </div>
+        ) : (
+          <Button onClick={home}>На главную</Button>
+        )
       }
     >
       <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center">
         <h1 className="text-5xl font-extrabold tracking-tight">Оплачено</h1>
-        {ready && (
-          <p className="mt-2 text-[17px] text-muted">
-            {[me.card.label, me.card.big].filter(Boolean).join(", ")}
-          </p>
-        )}
+        <p className="mt-2 text-[17px] text-muted">
+          {ready ? me.card.label : "Включаем подписку"}
+        </p>
+        {connect && <p className="mt-1 text-[17px] text-muted">Осталось подключить VPN</p>}
       </div>
     </Screen>
   )
@@ -271,7 +278,7 @@ function DevicesPage() {
   return (
     <Screen>
       <Heading>
-        Устройства {data.devices.length} из {data.limit}
+        Мои устройства: {data.devices.length} из {data.limit}
       </Heading>
       {data.devices.length ? (
         <Group>
@@ -297,7 +304,7 @@ function DevicesPage() {
           ))}
         </Group>
       ) : (
-        <p className="text-[17px] text-muted">Пока ни одного устройства</p>
+        <p className="text-[17px] text-muted">Пока пусто. Подключите VPN, и устройство появится здесь.</p>
       )}
     </Screen>
   )
@@ -364,6 +371,7 @@ export function App() {
     return (
       <Plans
         current={me.data.plan_id}
+        outOfTraffic={me.data.out_of_traffic}
         choice={choice}
         choose={setChoice}
         next={() => go("methods")}

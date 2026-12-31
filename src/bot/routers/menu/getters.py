@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 
 from aiogram_dialog import DialogManager
 from dishka import FromDishka
@@ -6,8 +6,8 @@ from dishka.integrations.aiogram_dialog import inject
 from fluentogram import TranslatorRunner
 from loguru import logger
 
-from src.bot.menu_card import offer_card, subscription_card, trial_card
-from src.bot.plan_screen import period_phrase
+from src.bot.banner_card import banner
+from src.bot.menu_card import is_ending, offer_card, subscription_card, trial_card
 from src.bot.proxy_view import (
     build_proxy_message,
     fallback_buttons,
@@ -16,11 +16,12 @@ from src.bot.proxy_view import (
     primary_desktop_url,
     primary_phone_url,
 )
-from src.bot.routers.subscription.month_offer import month_offer
+from src.bot.routers.subscription.month_offer import MonthOffer, month_offer
 from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
 from src.core.enums import ReferralLevel, SubscriptionStatus
 from src.core.exceptions import MenuRenderingError
+from src.core.i18n.texts import t
 from src.core.utils.formatters import (
     format_username_to_url,
     i18n_format_device_limit,
@@ -28,13 +29,43 @@ from src.core.utils.formatters import (
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.converters import billing_settings_to_dto
 from src.models.dto import UserDto
+from src.models.dto.subscription import BaseSubscriptionDto
 from src.services.channel_incentive import ChannelIncentiveService
 from src.services.experiment import ExperimentService
 from src.services.first_screen import cheapest_month_price
 from src.services.referral import ReferralService
 from src.services.remnawave import RemnawaveService
 from src.services.subscription import SubscriptionService
-from src.services.trial_activation import trial_works
+from src.services.trial_activation import Connection, load_connection
+
+DISABLED = SubscriptionStatus.DISABLED
+LIMITED = SubscriptionStatus.LIMITED
+
+
+def _main_button(
+    subscription: Optional[BaseSubscriptionDto],
+    trial: bool,
+    offer: Optional[MonthOffer],
+    connection: Connection,
+) -> str:
+    """The one blue button: what this customer most likely came for."""
+    if trial:
+        return "trial"
+    if subscription and subscription.is_active and not connection.used:
+        return "connect"
+    if offer:
+        return "offer"
+    if subscription is None or subscription.is_trial or subscription.get_status == DISABLED:
+        return ""
+    if subscription.get_status == LIMITED:
+        return "change"
+    return "renew" if not subscription.is_active or is_ending(subscription) else ""
+
+
+def _offer_label(offer: Optional[MonthOffer], new: bool) -> str:
+    if offer is None:
+        return ""
+    return t("btn-offer-new" if new else "btn-offer-month", price=offer.price)
 
 
 @inject
@@ -63,21 +94,29 @@ async def menu_getter(
             if await experiment_service.is_trial_offer_enabled(user):
                 trial_plan = await billing.get_trial_plan()
 
-        disabled = bool(subscription and subscription.get_status == SubscriptionStatus.DISABLED)
+        disabled = bool(subscription and subscription.get_status == DISABLED)
         offer = None
         if not paid and not trial_plan and not disabled:
             offer = await month_offer(billing, experiment_service, channel_incentive_service, user)
-        connect_first = bool(
-            offer and active and not await trial_works(user, remnawave_service, billing)
-        )
+        connection = Connection()
+        if active:
+            connection = await load_connection(user, remnawave_service, billing)
+        main = _main_button(subscription, bool(trial_plan), offer, connection)
 
         price_from = await cheapest_month_price(billing, user.telegram_id) if trial_plan else None
         plans_label = i18n.get("btn-menu-plans", price_from=price_from or False)
         if active and paid:
             plans_label = i18n.get("btn-menu-change")
+        renewable = bool(
+            paid
+            and subscription
+            and not subscription.is_unlimited
+            and subscription.get_status not in (DISABLED, LIMITED)
+        )
+        more = active and connection.used and main != "renew" and not offer
 
         if subscription:
-            card = subscription_card(subscription, offer)
+            card = subscription_card(subscription, offer, connection.used)
         elif trial_plan:
             card = trial_card(trial_plan)
         else:
@@ -88,17 +127,12 @@ async def menu_getter(
             "card": card,
             "status": subscription.get_status if subscription else None,
             "reset_time": subscription.get_expire_time if subscription else False,
-            "trial_available": bool(trial_plan),
-            "offer_label": f"{offer.title} {period_phrase(offer.days)} · {offer.price}"
-            if offer
-            else "",
-            "offer_first": bool(offer) and not connect_first,
-            "offer_second": connect_first,
+            "main": main,
+            "offer_label": _offer_label(offer, new=not subscription),
             "plans_label": plans_label,
-            "connectable": active,
-            "renewable": bool(
-                paid and subscription and not subscription.is_unlimited and not disabled
-            ),
+            "renewable": renewable,
+            "connect_more": bool(more and connection.has_room),
+            "guide": bool(active and connection.used and not (more and connection.has_room)),
             "has_device_limit": bool(active and subscription and subscription.has_devices_limit),
             "support": format_username_to_url(support_username, i18n.get("contact-support-help")),
             "help_menu": config.help_menu_enabled,
@@ -139,6 +173,7 @@ async def devices_getter(
     if not user.current_subscription:
         logger.warning(f"User '{user.telegram_id}' has no subscription, returning empty devices")
         return {
+            "card": banner("devices", used=0, limit=0),
             "current_count": 0,
             "max_count": i18n_format_device_limit(0),
             "devices": [],
@@ -157,6 +192,7 @@ async def devices_getter(
             "hwid": device.hwid,
             "platform": device.platform or "",
             "device_model": device.device_model or "",
+            "title": ", ".join(filter(None, (device.device_model, device.platform))) or "VPN",
             "user_agent": device.user_agent or "",
         }
         for device in devices
@@ -164,7 +200,12 @@ async def devices_getter(
 
     dialog_manager.dialog_data["hwid_map"] = formatted_devices
 
+    limit = user.current_subscription.device_limit
+    used = len(devices)
     return {
+        "card": banner("devices", used=used, limit=limit)
+        if limit > 0
+        else banner("devices-no-limit", used=used),
         "current_count": len(devices),
         "max_count": i18n_format_device_limit(user.current_subscription.device_limit),
         "devices": formatted_devices,
@@ -196,6 +237,7 @@ async def invite_getter(
     )
 
     return {
+        "card": banner("invite", percent=referral_settings.invitee_reward.amount),
         "reward_type": reward_type,
         "referrals": referrals,
         "payments": payments,

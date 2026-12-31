@@ -81,58 +81,42 @@ msg-main-menu =
     { $status ->
     [LIMITED] { $reset_time ->
         [0] { empty }
-        *[HAS] Трафик восстановится через { $reset_time }.
+        *[HAS] Трафик обновится через { $reset_time }. Не хотите ждать? Перейдите на тариф побольше.
         }
     *[OTHER] { empty }
     }
 
 msg-menu-devices =
-    <b>📱 Мои устройства</b>
-
-    Здесь вы можете удалить привязанные устройства.
-
-    <i>Чтобы увеличить или уменьшить лимит вам нужно изменить подписку и выбрать нужное кол-во устройств.</i>
+    { $devices_empty ->
+    [1] Пока пусто. Подключите VPN, и устройство появится здесь.
+    *[0] Чтобы отключить устройство, нажмите ❌ рядом с ним. Нужно больше устройств? Смените тариф.
+    }
 
 msg-menu-tg-proxy =
     <b>📡 Прокси для Telegram</b>
 
     Бесплатный прокси для Telegram доступен в рамках вашего тарифа. Нажмите на кнопку ниже — прокси подключится автоматически.
 
-msg-menu-connect =
-    <b>🚀 Подключиться</b>
-
-    Выберите, что вам нужно:
-    • пошаговая инструкция с настройкой приложения;
-    • или сразу ссылка на подписку, если вы уже знаете, что с ней делать.
+msg-menu-connect = В инструкции всё по шагам. Если приложение для VPN у вас уже есть, возьмите только ссылку.
 
 msg-menu-connect-link =
-    🔗 Ваша ссылка на подписку:
+    Ваша ссылка для подключения:
 
     <code>{ $url }</code>
 
-    Вставьте её в приложение VPN (например, Hiddify или v2rayNG), чтобы подключиться.
+    Скопируйте её и вставьте в приложение для VPN, например Hiddify или v2rayNG. Никому её не отправляйте: по ней можно пользоваться вашей подпиской.
 
 msg-menu-info = { frg-user }
 
 msg-menu-invite =
-    <b>👥 Пригласить друзей</b>
+    Отправьте другу свою ссылку. Если он оплатит 3 месяца или год, вы получите <b>{ $long_reward_amount } дней VPN</b>. Приглашать можно и без своей подписки.
 
-    Делитесь вашей уникальной ссылкой и получайте бонусы:
-    • другу — <b>{ $invitee_discount }% скидка</b> на первую оплату;
-    • вам — <b>{ $long_reward_amount } дней VPN</b>, если друг оплатит 3 месяца или год;
-    • вам — обычная награда за короткую оплату.
-
-    <i>Своя подписка не нужна: если её нет, мы просто выдадим вам новую на срок награды.</i>
-
-    <b>📊 Статистика:</b>
-    <blockquote>
-    👥 Всего приглашенных: { $referrals }
-    💳 Платежей по вашей ссылке: { $payments }
-    { $reward_type -> 
-    [POINTS] 💎 Ваши баллы: { $points }
+    Пришли по ссылке: { $referrals }
+    Оплатили: { $payments }
+    { $reward_type ->
+    [POINTS] Ваши баллы: { $points }
     *[EXTRA_DAYS] { empty }
     }
-    </blockquote>
 
 msg-menu-invite-about =
     <b>🎁 Подробнее о вознаграждении</b>
@@ -982,13 +966,11 @@ msg-notifications-system = <b>⚙️ Системные уведомления</
 
 
 # Subscription
-msg-subscription-new-success = Чтобы начать пользоваться нашим сервисом, нажмите кнопку <code>`{ btn-subscription-connect }`</code> и следуйте инструкциям!
-msg-subscription-renew-success = Ваша подписка продлена на { $added_duration }.
+msg-subscription-new-success = Осталось подключить VPN. Нажмите кнопку ниже, и откроется инструкция.
 
-msg-subscription-crypto-asset =
-    <b>🪙 Выберите криптовалюту</b>
+msg-subscription-renew-success = Подписка продлена на { $added_duration }.
 
-    <i>Выберите монету и сеть для оплаты. 1 USDC или 1 USDT = 1 $.</i>
+msg-subscription-crypto-asset = <i>1 USDC или 1 USDT = 1 $.</i>
 
 msg-subscription-confirm =
     { $crypto_asset ->
@@ -999,7 +981,10 @@ msg-subscription-confirm =
     }
 
     { $purchase_type ->
-    [CHANGE] <i>⚠️ Текущая подписка будет <u>заменена</u> выбранной без пересчета оставшегося срока.</i>
+    [CHANGE] { $endless ->
+        [1] ⚠️ { change-note-endless }
+        *[0] ⚠️ { change-note }
+        }
     *[OTHER] { empty }
     }
 
@@ -1008,14 +993,9 @@ msg-subscription-confirm =
     *[0] { empty }
     }
 
-msg-subscription-trial =
-    <b>✅ Пробная подписка успешно получена!</b>
-
-    { msg-subscription-new-success }
+msg-subscription-trial = Нажмите кнопку ниже, и откроется инструкция.
 
 msg-subscription-success =
-    <b>✅ Оплата прошла успешно!</b>
-
     { $purchase_type ->
     [NEW] { msg-subscription-new-success }
     [RENEW] { msg-subscription-renew-success }
@@ -1023,11 +1003,7 @@ msg-subscription-success =
     *[OTHER] { $purchase_type }
     }
 
-msg-subscription-change-success = 
-    Ваша подписка была изменена.
-
-    <b>{ $plan_name }</b>
-    { frg-subscription }
+msg-subscription-change-success = Готово, теперь у вас тариф «{ $plan_name }».
 
 msg-proxy-confirm =
     <b>⭐ Pro-прокси на 30 дней</b>
@@ -1043,11 +1019,7 @@ msg-proxy-confirm =
     *[0] { empty }
     }
 
-msg-subscription-failed = 
-    <b>❌ Произошла ошибка!</b>
-
-    Не волнуйтесь, техподдержка уже уведомлена и свяжется с вами в ближайшее время. Приносим извинения за неудобства.
-
+msg-subscription-failed = Мы уже знаем об ошибке. Попробуйте ещё раз через пару минут или напишите в поддержку.
 
 # Importer
 msg-importer-main =
@@ -1178,16 +1150,14 @@ msg-promocode-plan-select = <b>📦 Выберите план для промо�
 
 msg-promocode-plan-duration = <b>⏳ Выберите длительность</b>
 
-msg-subscription-promocode = <b>🎟 Активация промокода</b>
-
-    Введите промокод для активации.
+msg-subscription-promocode = Напишите промокод в этот чат.
 
 msg-subscription-promocode-success =
-    <b>✅ Промокод <code>{ $code }</code> успешно активирован!</b>
+    Промокод <code>{ $code }</code> принят.
 
     { $has_subscription ->
-    [0] Скидка применена и будет учтена при следующей покупке.
-    *[1] Чтобы начать пользоваться нашим сервисом, нажмите кнопку <code>`{ btn-subscription-connect }`</code> и следуйте инструкциям!
+    [0] Скидка сработает при следующей покупке.
+    *[1] { msg-subscription-new-success }
     }
 
 msg-widget-card-caption = Карточка не открылась? Обновите Telegram.

@@ -40,11 +40,11 @@ def test_every_way_to_buy_is_closed_together_with_purchases():
         if isinstance(widget, Button) and widget.on_click.callback in buying
     ]
 
-    assert len(ids) == 5
+    assert len(ids) == 6
     assert all(widget_id.startswith(PURCHASE_PREFIX) for widget_id in ids)
 
 
-@pytest.mark.parametrize("widget_id", ["connect", "connect_second"])
+@pytest.mark.parametrize("widget_id", ["connect", "connect_more", "connect_guide", "connect_second"])
 def test_connect_opens_the_card_or_the_submenu(widget_id):
     assert _widgets(menu)[widget_id].on_click.callback is on_connect_open
 
@@ -83,3 +83,22 @@ def test_connect_submenu_offers_a_guide_a_link_and_the_way_back():
     assert isinstance(widgets["connect_guide"], Url)
     assert isinstance(widgets["connect_give_link"], Button)
     assert isinstance(widgets["back"], SwitchTo) and widgets["back"].state == MainMenu.MAIN
+
+
+@pytest.mark.parametrize(
+    ("data", "shown"),
+    [
+        ({"guide": True, "renewable": True, "main": ""}, ["connect_guide"]),
+        ({"guide": True, "renewable": True, "main": "renew"}, ["connect_second"]),
+        ({"guide": True, "renewable": False, "main": "offer"}, ["connect_second"]),
+        ({"guide": False, "renewable": True, "main": ""}, []),
+    ],
+)
+def test_the_guide_never_makes_a_third_button_in_a_row(data, shown):
+    widgets = _widgets(menu)
+
+    assert [
+        name
+        for name in ("connect_guide", "connect_second")
+        if widgets[name].is_(data, MagicMock())
+    ] == shown

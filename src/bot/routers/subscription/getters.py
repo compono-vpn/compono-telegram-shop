@@ -9,21 +9,21 @@ from dishka.integrations.aiogram_dialog import inject
 from fluentogram import TranslatorRunner
 from loguru import logger
 
-from src.bot.banner_card import Card
+from src.bot.banner_card import Card, banner
 from src.bot.plan_screen import (
     MONTH_DAYS,
     DurationRow,
     PlanRow,
     duration_card,
-    format_devices,
-    format_traffic,
-    period_phrase,
+    format_limits,
+    plan_for_period,
+    plan_title,
     plans_card,
     price_text,
     saving_percent,
-    split_name,
 )
 from src.bot.proxy_view import (
+    PROXY_DURATION_DAYS,
     await_entitlement,
     build_success_message,
     primary_desktop_url,
@@ -33,6 +33,7 @@ from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
 from src.core.crypto_assets import CRYPTO_ASSETS_BY_ID
 from src.core.enums import PaymentGatewayType, PromocodeRewardType, PurchaseType
+from src.core.i18n.texts import t
 from src.core.utils.adapter import DialogDataAdapter
 from src.core.utils.formatters import (
     i18n_format_days,
@@ -274,21 +275,11 @@ async def duration_getter(
                 item["days"], Decimal(str(item["original_amount"])), month_price
             ),
         ).button()
-    header_row = PlanRow(
-        plan_id=plan.id,
-        name=plan.name,
-        tag=getattr(plan, "tag", None),
-        traffic_gb=plan.traffic_limit,
-        devices=plan.device_limit,
-        price=None,
-        days=None,
-        currency=default_currency,
-    )
     saw_screen(user, "duration")
 
     return {
         "card": duration_card(
-            header_row, max((int(d["discount_percent"] or 0) for d in durations), default=0)
+            plan, max((int(d["discount_percent"] or 0) for d in durations), default=0)
         ),
         "plan": plan.name,
         "description": plan.description or False,
@@ -390,19 +381,20 @@ async def payment_method_getter(
     }
 
 
-def _plan_title(plan: PlanDto, days: int) -> str:
-    return f"{split_name(plan.name)[1]} {period_phrase(days)}"
-
-
 def _choice_card(plan: PlanDto, days: int, methods: list[dict[str, Any]]) -> Card:
-    title = _plan_title(plan, days)
-    limits = f"{format_traffic(plan.traffic_limit)}, {format_devices(plan.device_limit)}"
+    title = plan_for_period(plan.name, days)
     if not methods:
-        return Card("", title, limits)
+        return Card("", title, format_limits(plan))
     method = next((m for m in methods if m["main"]), methods[0])
-    discount = method["discount_percent"]
-    label = f"{title}, скидка {discount}%" if discount else title
-    return Card(label, method["price_text"], limits)
+    return banner(
+        "method",
+        title=_with_discount(title, method["discount_percent"]),
+        price=method["price_text"],
+    )
+
+
+def _with_discount(text: str, percent: int) -> str:
+    return t("with-discount", text=text, percent=percent) if percent else text
 
 
 async def crypto_asset_getter(
@@ -465,20 +457,24 @@ async def confirm_getter(
         is_plaidly and result_url and urlparse(result_url).hostname == "checkout.plaidly.io"
     )
     price = price_text(pricing.final_amount, payment_gateway.currency.value)
-    title = _plan_title(plan, duration.days)
+    title = plan_for_period(plan.name, duration.days)
     discount = int(pricing.discount_percent or 0)
     how = i18n.get("payment-by", gateway_type=payment_gateway.type)
     if user:
         saw_screen(user, "confirm")
 
     return {
-        "card": Card(
-            "Бесплатно" if is_free else how,
-            price,
-            f"{title}, скидка {discount}%" if discount else title,
+        "card": banner(
+            "confirm",
+            title=_with_discount(title, discount),
+            price=price,
+            how=t("price-free") if is_free else how,
         ),
         "price_text": price,
         "purchase_type": purchase_type,
+        "endless": int(
+            bool(user and user.current_subscription and user.current_subscription.is_unlimited)
+        ),
         "plan": plan.name,
         "description": plan.description or False,
         "type": plan.type,
@@ -587,7 +583,7 @@ async def success_payment_getter(
 
     return {
         "purchase_type": purchase_type,
-        "plan_name": subscription.plan.name,
+        "plan_name": plan_title(subscription.plan.name),
         "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
         "device_limit": i18n_format_device_limit(subscription.device_limit),
         "expire_time": i18n_format_expire_time(subscription.expire_at),
@@ -601,6 +597,7 @@ async def success_payment_getter(
 async def proxy_confirm_getter(dialog_manager: DialogManager, **kwargs: Any) -> dict[str, Any]:
     start_data = cast(dict[str, Any], dialog_manager.start_data)
     return {
+        "card": banner("proxy-confirm", time=t("count-days", n=PROXY_DURATION_DAYS)),
         "url": start_data["payment_url"],
         "price": start_data["price"],
         "stars_only": int(not start_data.get("rubles")),

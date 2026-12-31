@@ -27,27 +27,28 @@ btn-squad-choice = { $selected ->
 
 
 # Menu
-btn-menu-connect = Подключиться
-btn-menu-connect-guide = Пошаговая инструкция
-btn-menu-connect-give-link = Просто дай ссылку
+btn-menu-connect = Подключить VPN
+btn-menu-connect-more = Подключить ещё устройство
+btn-menu-guide = Инструкция
+btn-menu-connect-guide = Открыть инструкцию
+btn-menu-connect-give-link = Взять только ссылку
 
 btn-menu-trial = Попробовать бесплатно
 btn-menu-plans = { $price_from ->
-    [0] Все тарифы
+    [0] Другие тарифы
     *[HAS] Тарифы от { $price_from }
     }
 btn-menu-renew = Продлить
 btn-menu-change = Сменить тариф
 btn-menu-more = Ещё
-btn-menu-devices = Устройства
-btn-menu-devices-empty = ⚠️ Нет привязанных устройств
-btn-menu-subscription = Подписка
+btn-menu-devices = Мои устройства
+btn-menu-subscription = Подписка и промокод
 btn-menu-ios-app = Приложение для iPhone
-btn-menu-invite = Пригласить
-btn-menu-invite-about = ❓ Подробнее о награде
-btn-menu-invite-copy = 🔗 Скопировать ссылку
-btn-menu-invite-send = 📩 Пригласить
-btn-menu-invite-qr = 🧾 QR-код
+btn-menu-invite = Пригласить друга
+btn-menu-invite-about = Подробнее о награде
+btn-menu-invite-copy = Скопировать ссылку
+btn-menu-invite-send = Отправить другу
+btn-menu-invite-qr = QR-код
 btn-menu-invite-withdraw-points = 💎 Обменять баллы
 btn-menu-support = Поддержка
 btn-menu-info-privacy = Политика конфиденциальности
@@ -462,7 +463,7 @@ btn-subscription-get = Получить бесплатно
 btn-subscription-back-duration = ‹ Другой срок
 btn-subscription-back-payment-method = ‹ Другой способ
 btn-subscription-back-crypto-asset = ‹ Другая монета
-btn-subscription-connect = Подключиться
+btn-subscription-connect = Подключить VPN
 
 
 # Promocodes

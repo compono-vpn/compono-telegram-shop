@@ -150,7 +150,7 @@ class TestCheckout:
 
         await _press(on_payment_method_select, dm, billing, PaymentGatewayType.PLATEGA)
         screen = await unwrap_inject(confirm_getter)(dm, _hub(), billing)
-        assert (screen["card"].label, screen["card"].big) == ("Оплата через СБП", "119 ₽")
+        assert (screen["card"].label, screen["card"].big) == ("«Старт» на месяц", "119 ₽")
         assert screen["price_text"] == "119 ₽"
 
     async def test_one_coin_goes_straight_to_the_payment_page(self, crypto):

@@ -33,8 +33,15 @@ Plan, duration, method and confirm screens: see "First screen and banners".
 The owner chose "Offer on the first screen": little text, yellow banners, the price and the buy button on the start
 screen, three taps to payment. `src/bot/menu_card.py` picks the banner and the main button from the subscription state:
 trial offer, month offer (`routers/subscription/month_offer.py`, goes straight to the payment method), connect, renew.
-A trial that is not connected yet gets connecting first and the offer second. «Подписка», the profile, the proxy, the
-iPhone app and the legal links are under «Ещё» (`MainMenu.INFO`).
+Whoever has not connected yet gets connecting first and the offer second; in the last three paid days and after them
+renewing comes first; out of traffic, changing the plan does, because renewing does not reset traffic. «Подписка», the
+profile, the proxy, the iPhone app and the legal links are under «Ещё» (`MainMenu.INFO`). At most two buttons in a row:
+Telegram cuts a third one on a phone.
+
+The owner approved the wording of every menu on 2026-12-31. The words of banners, plans, periods and the mini app are in
+`assets/translations/ru/menu.ftl`, never in Python: `t("key", ...)` from `src/core/i18n/texts.py` reads them where no
+translator is at hand, and `banner("name", ...)` turns `card-name` (`small line | big word | line below`) into a `Card`.
+A new character needs the fonts below.
 
 A banner is a `Card` or `TableCard` (`src/bot/banner_card.py`): Pillow writes the customer's own price and days on the
 art in `src/bot/banner_art/`, one PNG per content in the temp directory. The art comes from HTML

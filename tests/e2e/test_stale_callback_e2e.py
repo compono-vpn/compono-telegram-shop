@@ -235,10 +235,10 @@ async def test_connect_for_paid_user(shop: ShopE2E) -> None:
     since = await send(shop, start_update(PAID_ID))
     menu = await wait_screen(shop, since, PAID_ID)
     show("/start paid", menu)
-    connect = await tap(shop, menu, "Подключиться")
-    show("Подключиться", connect)
+    connect = await tap(shop, menu, "Инструкция")
+    show("Инструкция", connect)
     labels = [b.get("text", "") for b in buttons(connect)]
-    guide = next(b for b in buttons(connect) if "инструкция" in b.get("text", "").lower())
+    guide = next(b for b in buttons(connect) if "инструкци" in b.get("text", "").lower())
     print("[Подключиться] guide url:", guide.get("url"))
     assert "/connect/" in (guide.get("url") or "")
     before_link = time.time()

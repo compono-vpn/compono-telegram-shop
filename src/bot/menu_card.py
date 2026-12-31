@@ -1,19 +1,19 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Optional
 
-from src.bot.banner_card import Card
+from src.bot.banner_card import Card, banner
 from src.bot.plan_screen import (
     format_date,
     format_devices,
+    format_limits,
     format_period,
     format_traffic,
-    period_phrase,
-    plural_ru,
-    split_name,
+    plan_title,
 )
 from src.core.enums import SubscriptionStatus
+from src.core.i18n.texts import t
 from src.core.utils.time import datetime_now
 from src.infrastructure.billing.models import BillingPlan
 from src.models.dto.subscription import BaseSubscriptionDto
@@ -21,58 +21,80 @@ from src.models.dto.subscription import BaseSubscriptionDto
 if TYPE_CHECKING:
     from src.bot.routers.subscription.month_offer import MonthOffer
 
-ENDED = {
-    SubscriptionStatus.EXPIRED: ("Закончился", "продлите, чтобы VPN работал"),
-    SubscriptionStatus.LIMITED: ("0 ГБ", "трафик израсходован"),
-}
-TRIAL_ENDED = {
-    SubscriptionStatus.EXPIRED: "Пробный период закончился",
-    SubscriptionStatus.LIMITED: "Пробный трафик закончился",
+ENDING = timedelta(days=3)
+TRIAL_OVER = {
+    SubscriptionStatus.EXPIRED: "trial-over",
+    SubscriptionStatus.LIMITED: "trial-traffic-over",
 }
 
 
 def time_left(expire_at: datetime) -> str:
     seconds = max(0, int((expire_at - datetime_now()).total_seconds()))
     days, rest = divmod(seconds, 86400)
-    if days:
-        return f"{days} {plural_ru(days, 'день', 'дня', 'дней')}"
-    hours = max(1, rest // 3600)
-    return f"{hours} {plural_ru(hours, 'час', 'часа', 'часов')}"
+    return t("count-days", n=days) if days else t("count-hours", n=max(1, rest // 3600))
 
 
-def limits(traffic: int, devices: int) -> str:
-    return f"{format_traffic(traffic)}, {format_devices(devices)}"
+def is_ending(subscription: BaseSubscriptionDto) -> bool:
+    """Paid, still working and close to its end: renewing comes first."""
+    left = subscription.expire_at - datetime_now()
+    return subscription.is_active and not subscription.is_trial and left <= ENDING
 
 
 def trial_card(plan: BillingPlan) -> Card:
+    limits = f"{format_traffic(plan.TrafficLimit)}, {format_devices(plan.DeviceLimit)}"
     days = min((d.Days for d in plan.Durations if d.Days > 0), default=0)
-    big = format_period(days) if days else "Бесплатно"
-    return Card("Пробный период", big, f"бесплатно, {limits(plan.TrafficLimit, plan.DeviceLimit)}")
+    if not days:
+        return banner("trial-offer-free", limits=limits)
+    return banner("trial-offer", time=format_period(days), limits=limits)
 
 
-def offer_card(offer: Optional[MonthOffer], ended: str = "") -> Card:
+def offer_card(offer: Optional[MonthOffer], over: str = "") -> Card:
     if offer is None:
-        return Card(ended, "Тарифы", "VPN на месяц, 3, 6 или год")
-    title = f"{offer.title} {period_phrase(offer.days)}"
+        return banner(f"{over}-no-offer" if over else "no-offer")
+    plan = offer.plan
+    limits = f"{format_traffic(plan.traffic_limit)}, {format_devices(plan.device_limit)}"
+    if over:
+        return banner(over, price=offer.price, limits=limits)
     if offer.discount_percent:
-        title = f"{title}, скидка {offer.discount_percent}%"
-    if ended:
-        return Card(ended, offer.price, title)
-    return Card(title, offer.price, limits(offer.plan.traffic_limit, offer.plan.device_limit))
+        return banner(
+            "month-offer-discount",
+            percent=offer.discount_percent,
+            price=offer.price,
+            limits=limits,
+        )
+    return banner("month-offer", price=offer.price, limits=limits)
 
 
-def subscription_card(subscription: BaseSubscriptionDto, offer: Optional[MonthOffer]) -> Card:
+def subscription_card(
+    subscription: BaseSubscriptionDto, offer: Optional[MonthOffer], connected: bool = True
+) -> Card:
     status = subscription.get_status
-    title = split_name(subscription.plan.name)[1]
-    if status == SubscriptionStatus.ACTIVE:
-        if subscription.is_trial:
-            return Card("Пробный период", time_left(subscription.expire_at), "осталось бесплатно")
-        big = "Бессрочный"
-        if not subscription.is_unlimited:
-            big = time_left(subscription.expire_at)
-            title = f"{title} до {format_date(subscription.expire_at)}"
-        return Card(title, big, limits(subscription.traffic_limit, subscription.device_limit))
-    if subscription.is_trial and status in TRIAL_ENDED:
-        return offer_card(offer, TRIAL_ENDED[status])
-    big, sub = ENDED.get(status, ("Отключён", "напишите в поддержку"))
-    return Card(title, big, sub)
+    if status == SubscriptionStatus.DISABLED:
+        return banner("disabled")
+    if subscription.is_trial:
+        if status in TRIAL_OVER:
+            return offer_card(offer, TRIAL_OVER[status])
+        time = time_left(subscription.expire_at)
+        if not connected:
+            return banner("trial-unused", time=time)
+        if offer:
+            return banner("trial-used", time=time, price=offer.price)
+        return banner("trial-used-no-offer", time=time, limits=format_limits(subscription))
+
+    plan = plan_title(subscription.plan.name)
+    limits = format_limits(subscription)
+    if status == SubscriptionStatus.EXPIRED:
+        return banner("paid-over", plan=plan)
+    if status == SubscriptionStatus.LIMITED:
+        return banner("paid-traffic-over", traffic=limits.split(", ")[0])
+    if subscription.is_unlimited:
+        return banner("paid-endless", plan=plan, limits=limits)
+    if is_ending(subscription):
+        return banner("paid-ending", time=time_left(subscription.expire_at))
+    return banner(
+        "paid" if connected else "paid-unused",
+        plan=plan,
+        date=format_date(subscription.expire_at),
+        time=time_left(subscription.expire_at),
+        limits=limits,
+    )

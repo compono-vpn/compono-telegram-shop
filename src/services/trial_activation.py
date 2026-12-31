@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from loguru import logger
@@ -57,20 +58,34 @@ async def first_monthly_plan(billing: BillingClient, telegram_id: int) -> PlanDt
     return min(candidates, key=lambda p: (p.order_index, p.id or 0), default=None)
 
 
-async def trial_works(user: UserDto, remnawave: RemnawaveService, billing: BillingClient) -> bool:
-    """True when the VPN of this trial user carried traffic or they said that it works."""
+@dataclass(frozen=True)
+class Connection:
+    """Whether the VPN was ever in use, and whether one more device fits."""
+
+    used: bool = False
+    has_room: bool = False
+
+
+async def load_connection(
+    user: UserDto, remnawave: RemnawaveService, billing: BillingClient
+) -> Connection:
     subscription = user.current_subscription
     if subscription is None:
-        return False
+        return Connection()
     try:
         async with asyncio.timeout(3):
-            remote = await remnawave.get_user(subscription.user_remna_id)
-            return has_verified_traffic(remote) or await has_confirmed_connection(
+            remote, devices = await asyncio.gather(
+                remnawave.get_user(subscription.user_remna_id),
+                remnawave.get_devices_user(user),
+            )
+            used = has_verified_traffic(remote) or await has_confirmed_connection(
                 billing, user.telegram_id
             )
     except Exception:
-        logger.warning("Could not check whether the trial works; the menu puts connecting first")
-        return False
+        logger.warning("Could not check the connection; the menu puts connecting first in a trial")
+        return Connection(used=not subscription.is_trial)
+    limit = subscription.device_limit
+    return Connection(used=used, has_room=limit <= 0 or len(devices) < limit)
 
 
 async def get_monthly_trial_plan(

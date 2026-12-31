@@ -274,7 +274,9 @@ class TestConfirmAndSuccess:
         dm = make_dialog_manager()
         dm.start_data = {"payment_url": PAY_URL, "price": "49 ★"}
 
-        assert await proxy_confirm_getter(dm) == {"url": PAY_URL, "price": "49 ★", "stars_only": 1}
+        data = await proxy_confirm_getter(dm)
+        assert data.pop("card").label == "Прокси для Telegram"
+        assert data == {"url": PAY_URL, "price": "49 ★", "stars_only": 1}
 
 
 def _consumer() -> UserNotificationConsumer:

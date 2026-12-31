@@ -15,7 +15,6 @@ from aiogram_dialog.widgets.style import Style
 from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
-from src.bot.banner_card import Card
 from src.bot.routers.dashboard.users.handlers import on_user_search
 from src.bot.routers.subscription.handlers import on_buy_proxy
 from src.bot.states import Help, MainMenu, Subscription
@@ -48,62 +47,84 @@ from .handlers import (
 
 CONNECT_STYLE = Style(style=ButtonStyle.SUCCESS)
 ACTION_STYLE = Style(style=ButtonStyle.PRIMARY)
+# «Продлить» and «Сменить тариф» fill their row: a third button would be cut on a phone.
+RENEW_BESIDE_PLANS = F["renewable"] & (F["main"] != "renew")
 
 menu = Window(
     CardBanner(),
     CardText(),
     I18nFormat("msg-main-menu"),
     Button(
-        text=Format("{offer_label}"),
-        id=f"{PURCHASE_PREFIX}offer",
-        on_click=on_month_offer,
-        style=ACTION_STYLE,
-        when=F["offer_first"],
-    ),
-    Button(
         text=I18nFormat("btn-menu-trial"),
         id="trial",
         on_click=on_get_trial,
         style=ACTION_STYLE,
-        when=F["trial_available"],
+        when=F["main"] == "trial",
     ),
     Button(
         text=I18nFormat("btn-menu-connect"),
         id="connect",
         on_click=on_connect_open,
         style=ACTION_STYLE,
-        when=F["connectable"] & ~F["offer_first"],
+        when=F["main"] == "connect",
+    ),
+    Button(
+        text=Format("{offer_label}"),
+        id=f"{PURCHASE_PREFIX}offer",
+        on_click=on_month_offer,
+        style=ACTION_STYLE,
+        when=F["main"] == "offer",
     ),
     Button(
         text=Format("{offer_label}"),
         id=f"{PURCHASE_PREFIX}offer_second",
         on_click=on_month_offer,
-        when=F["offer_second"],
+        when=F["offer_label"] & (F["main"] != "offer"),
     ),
     Button(
         text=I18nFormat("btn-menu-renew"),
         id=f"{PURCHASE_PREFIX}menu_renew",
         on_click=on_menu_renew,
         style=ACTION_STYLE,
-        when=F["renewable"] & ~F["connectable"],
+        when=F["main"] == "renew",
+    ),
+    Button(
+        text=I18nFormat("btn-menu-change"),
+        id=f"{PURCHASE_PREFIX}menu_change",
+        on_click=on_menu_plans,
+        style=ACTION_STYLE,
+        when=F["main"] == "change",
+    ),
+    Button(
+        text=I18nFormat("btn-menu-connect-more"),
+        id="connect_more",
+        on_click=on_connect_open,
+        when=F["connect_more"],
+    ),
+    Button(
+        text=I18nFormat("btn-menu-guide"),
+        id="connect_guide",
+        on_click=on_connect_open,
+        when=F["guide"] & RENEW_BESIDE_PLANS,
     ),
     Row(
         Button(
             text=I18nFormat("btn-menu-renew"),
             id=f"{PURCHASE_PREFIX}menu_renew_active",
             on_click=on_menu_renew,
-            when=F["renewable"] & F["connectable"],
+            when=RENEW_BESIDE_PLANS,
         ),
         Button(
             text=Format("{plans_label}"),
             id=f"{PURCHASE_PREFIX}menu_plans",
             on_click=on_menu_plans,
+            when=F["main"] != "change",
         ),
         Button(
-            text=I18nFormat("btn-menu-connect"),
+            text=I18nFormat("btn-menu-guide"),
             id="connect_second",
             on_click=on_connect_open,
-            when=F["connectable"] & F["offer_first"],
+            when=F["guide"] & ~RENEW_BESIDE_PLANS,
         ),
     ),
     Row(
@@ -163,20 +184,20 @@ menu = Window(
 )
 
 devices = Window(
-    CardBanner(Card("", "Устройства")),
+    CardBanner(),
     I18nFormat("msg-menu-devices"),
-    Row(
-        Button(
-            text=I18nFormat("btn-menu-devices-empty"),
-            id="devices_empty",
-            when=F["devices_empty"],
-        ),
+    Button(
+        text=I18nFormat("btn-menu-connect"),
+        id="connect_first",
+        on_click=on_connect_open,
+        style=ACTION_STYLE,
+        when=F["devices_empty"],
     ),
     ListGroup(
         Row(
             CopyText(
-                text=Format("{item[platform]} - {item[device_model]}"),
-                copy_text=Format("{item[platform]} - {item[device_model]}"),
+                text=Format("{item[title]}"),
+                copy_text=Format("{item[title]}"),
             ),
             Button(
                 text=Format("❌"),
@@ -201,35 +222,32 @@ devices = Window(
 )
 
 invite = Window(
-    CardBanner(Card("", "Друзьям")),
+    CardBanner(),
     I18nFormat("msg-menu-invite"),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-menu-invite-about"),
-            id="about",
-            state=MainMenu.INVITE_ABOUT,
-        ),
+    SwitchInlineQueryChosenChatButton(
+        text=I18nFormat("btn-menu-invite-send"),
+        query=Format("{invite}"),
+        allow_user_chats=True,
+        allow_group_chats=True,
+        allow_channel_chats=True,
+        id="send",
+        style=ACTION_STYLE,
     ),
     Row(
         CopyText(
             text=I18nFormat("btn-menu-invite-copy"),
             copy_text=Format("{referral_link}"),
         ),
-    ),
-    Row(
         Button(
             text=I18nFormat("btn-menu-invite-qr"),
             id="qr",
             on_click=on_show_qr,
         ),
-        SwitchInlineQueryChosenChatButton(
-            text=I18nFormat("btn-menu-invite-send"),
-            query=Format("{invite}"),
-            allow_user_chats=True,
-            allow_group_chats=True,
-            allow_channel_chats=True,
-            id="send",
-        ),
+    ),
+    SwitchTo(
+        text=I18nFormat("btn-menu-invite-about"),
+        id="about",
+        state=MainMenu.INVITE_ABOUT,
     ),
     Row(
         Button(
@@ -259,7 +277,7 @@ invite = Window(
 )
 
 invite_about = Window(
-    CardBanner(Card("", "Друзьям")),
+    CardBanner("invite-about"),
     I18nFormat("msg-menu-invite-about"),
     Row(
         SwitchTo(
@@ -274,7 +292,7 @@ invite_about = Window(
 )
 
 info = Window(
-    CardBanner(Card("", "Ещё")),
+    CardBanner("more"),
     I18nFormat("msg-menu-info"),
     Row(
         Button(
@@ -325,7 +343,7 @@ info = Window(
 )
 
 tg_proxy = Window(
-    CardBanner(Card("Прокси для", "Telegram")),
+    CardBanner("proxy"),
     Format("{proxy_message}"),
     Url(
         text=I18nFormat("btn-proxy-free-connect"),
@@ -401,13 +419,14 @@ tg_proxy = Window(
 )
 
 connect = Window(
-    CardBanner(Card("", "Подключение")),
+    CardBanner("connect"),
     I18nFormat("msg-menu-connect"),
     Row(
         Url(
             text=I18nFormat("btn-menu-connect-guide"),
             id="connect_guide",
             url=Format("{url}"),
+            style=ACTION_STYLE,
         ),
     ),
     Row(

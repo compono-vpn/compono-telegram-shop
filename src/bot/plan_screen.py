@@ -1,7 +1,6 @@
 """Banner rows and button labels of the plan list and the duration list.
 
-Pure functions, no fluent: fluent formats numbers with thin-space digit groups ("1 024 ГБ"),
-so the plan screens build their strings here.
+Prices and traffic go to the texts as strings: fluent groups the digits of numbers ("1 024").
 """
 
 from __future__ import annotations
@@ -9,72 +8,63 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Any, Optional
 
-from src.bot.banner_card import Card, TableCard
+from remnapy.enums.users import TrafficLimitStrategy
+
+from src.bot.banner_card import Card, TableCard, banner
+from src.core.i18n.texts import t
 from src.core.utils.time import MSK
 from src.services.dedicated_ip import is_ultra_tag
 from src.services.payment_nudge import format_price_text
 
 MONTH_DAYS = 30
 YEAR_DAYS = 365
-DEDICATED_IP_CELL = "свой IP"
-MONTHS = (
-    "января",
-    "февраля",
-    "марта",
-    "апреля",
-    "мая",
-    "июня",
-    "июля",
-    "августа",
-    "сентября",
-    "октября",
-    "ноября",
-    "декабря",
-)
-
-
-def plural_ru(n: int, one: str, few: str, many: str) -> str:
-    n = abs(n)
-    if n % 10 == 1 and n % 100 != 11:
-        return one
-    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
-        return few
-    return many
+PLAN_NAMES = {"старт": "plan-start", "про": "plan-pro", "макс": "plan-max", "ультра": "plan-ultra"}
 
 
 def format_traffic(gb: int) -> str:
-    if gb is None or gb < 0 or gb == 0:
-        return "безлимитный трафик"
+    if gb is None or gb <= 0:
+        return t("traffic-unlimited")
     if gb >= 1024:
-        tb = Decimal(gb) / Decimal(1024)
-        text = f"{tb:.1f}".rstrip("0").rstrip(".")
-        return f"{text} ТБ"
-    return f"{gb} ГБ"
+        amount = f"{Decimal(gb) / Decimal(1024):.1f}".rstrip("0").rstrip(".")
+        return t("traffic-tb", amount=amount)
+    return t("traffic-gb", amount=str(gb))
 
 
 def format_devices(n: int) -> str:
     if n is None or n < 0:
-        return "без лимита устройств"
-    return f"{n} {plural_ru(n, 'устройство', 'устройства', 'устройств')}"
+        return t("devices-unlimited")
+    return t("count-devices", n=n)
+
+
+def format_limits(plan: Any, own_ip: bool = False) -> str:
+    """'100 ГБ в месяц, 2 устройства' of a plan or a subscription."""
+    traffic = format_traffic(plan.traffic_limit)
+    if plan.traffic_limit > 0 and plan.traffic_limit_strategy == TrafficLimitStrategy.MONTH:
+        traffic = t("traffic-monthly", traffic=traffic)
+    parts = [traffic, format_devices(plan.device_limit)]
+    return ", ".join([*parts, t("own-ip-long")] if own_ip else parts)
 
 
 def format_date(moment: datetime) -> str:
     day = moment.astimezone(MSK)
-    return f"{day.day} {MONTHS[day.month - 1]}"
+    return t("date", day=day.day, month=day.month)
+
+
+def _unit(days: int) -> tuple[str, int]:
+    if days % YEAR_DAYS == 0:
+        return "years", days // YEAR_DAYS
+    if days % MONTH_DAYS == 0:
+        return "months", days // MONTH_DAYS
+    return "days", days
 
 
 def format_period(days: int) -> str:
     if days == -1:
-        return "Навсегда"
-    if days % YEAR_DAYS == 0:
-        years = days // YEAR_DAYS
-        return f"{years} {plural_ru(years, 'год', 'года', 'лет')}"
-    if days % MONTH_DAYS == 0:
-        months = days // MONTH_DAYS
-        return f"{months} {plural_ru(months, 'месяц', 'месяца', 'месяцев')}"
-    return f"{days} {plural_ru(days, 'день', 'дня', 'дней')}"
+        return t("period-forever")
+    unit, n = _unit(days)
+    return t(f"count-{unit}", n=n)
 
 
 def split_name(name: str) -> tuple[str, str]:
@@ -85,14 +75,24 @@ def split_name(name: str) -> tuple[str, str]:
     return "", name.strip()
 
 
+def plan_title(name: str) -> str:
+    """The plan's name without its emoji, in the customer's language where it has a translation."""
+    title = split_name(name)[1]
+    key = PLAN_NAMES.get(title.lower())
+    return t(key) if key else title
+
+
 def period_phrase(days: int) -> str:
     if days == -1:
-        return "навсегда"
-    if days == MONTH_DAYS:
-        return "на месяц"
-    if days == YEAR_DAYS:
-        return "на год"
-    return f"на {format_period(days)}"
+        return t("for-forever")
+    if days in (MONTH_DAYS, YEAR_DAYS):
+        return t("for-month" if days == MONTH_DAYS else "for-year")
+    unit, n = _unit(days)
+    return t(f"for-{unit}", n=n)
+
+
+def plan_for_period(name: str, days: int) -> str:
+    return t("title-plan-period", plan=plan_title(name), period=period_phrase(days))
 
 
 def price_text(amount: Decimal | str, currency: str) -> str:
@@ -119,18 +119,21 @@ class PlanRow:
         if self.price is None:
             return ""
         if self.price <= 0:
-            return "бесплатно"
+            return t("price-free")
         return price_text(self.price, self.currency)
 
     @property
     def title(self) -> str:
-        return split_name(self.name)[1]
+        return plan_title(self.name)
 
     def cells(self) -> tuple[str, ...]:
-        traffic = format_traffic(self.traffic_gb) if self.traffic_gb > 0 else "безлимит"
-        devices = f"{self.devices} устр." if self.devices > 0 else "без лимита"
+        unlimited = self.traffic_gb <= 0
+        traffic = t("traffic-unlimited-short") if unlimited else format_traffic(self.traffic_gb)
+        devices = t("devices-unlimited-short")
+        if self.devices > 0:
+            devices = t("count-devices-short", n=self.devices)
         if self.ultra:
-            devices = DEDICATED_IP_CELL
+            devices = t("own-ip")
         return (self.title, traffic, devices, self.price_for_period())
 
     def price_for_period(self) -> str:
@@ -147,13 +150,15 @@ class PlanRow:
 def discount_note(percents: list[int]) -> str:
     applied = sorted({p for p in percents if p > 0})
     if not applied:
-        return ""
-    return f"Скидка {applied[0]}% уже учтена" if len(applied) == 1 else "Ваша скидка уже учтена"
+        return t("plans-note")
+    if len(applied) == 1:
+        return t("plans-note-discount", percent=applied[0])
+    return t("plans-note-discounts")
 
 
 def plans_card(rows: list[PlanRow]) -> TableCard:
     note = discount_note([row.discount_percent for row in rows])
-    return TableCard(tuple(row.cells() for row in rows), note if rows else "Тарифы")
+    return TableCard(tuple(row.cells() for row in rows), note if rows else t("plans-note-empty"))
 
 
 @dataclass
@@ -166,7 +171,7 @@ class DurationRow:
     def button(self) -> str:
         period = format_period(self.days)
         if self.price <= 0:
-            return f"{period} · бесплатно"
+            return f"{period} · {t('price-free')}"
         text = f"{period} · {price_text(self.price, self.currency)}"
         if self.saving_percent > 0:
             text = f"{text} (−{self.saving_percent}%)"
@@ -185,7 +190,11 @@ def saving_percent(days: int, price: Decimal, month_price: Optional[Decimal]) ->
     return percent if percent > 0 else 0
 
 
-def duration_card(plan: PlanRow, discount_percent: int) -> Card:
-    label = f"Выберите срок, скидка {discount_percent}%" if discount_percent else "Выберите срок"
-    limits = f"{format_traffic(plan.traffic_gb)}, {format_devices(plan.devices)}"
-    return Card(label, plan.title, f"{limits}, личный IP" if plan.ultra else limits)
+def duration_card(plan: Any, discount_percent: int) -> Card:
+    values = {
+        "plan": plan_title(plan.name),
+        "limits": format_limits(plan, own_ip=is_ultra_tag(getattr(plan, "tag", None))),
+    }
+    if discount_percent:
+        return banner("duration-discount", percent=discount_percent, **values)
+    return banner("duration", **values)

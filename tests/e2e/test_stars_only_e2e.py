@@ -281,7 +281,7 @@ async def test_promo_code_discount_applies_to_the_stars_price(shop: ShopE2E) -> 
 
     plans = await open_plans(shop, PROMO)
     show("promo plans", plans)
-    assert "Скидка 30% уже учтена" in plans["text"]
+    assert "скидка 30% уже учтена" in plans["text"]
     assert "<b>Старт</b> 100 ГБ · 2 устр. · 83 ★" in plans["text"]
     durations = await tap(shop, plans, "Старт")
     assert any("1 месяц · 83 ★" in b.get("text", "") for b in buttons(durations))

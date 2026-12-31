@@ -96,7 +96,8 @@ async def test_plan_list_without_discount_stars_mode():
             ("Старт", "100 ГБ", "2 устр.", "119 ★"),
             ("Про", "300 ГБ", "6 устр.", "239 ★"),
             ("Макс", "1 ТБ", "20 устр.", "399 ★"),
-        )
+        ),
+        "Цена за месяц",
     )
     assert [p["label"] for p in data["plans"]] == [
         "Старт · 119 ★",
@@ -139,7 +140,7 @@ async def test_plan_list_with_discount_in_rubles():
 
     data = await _screen(billing)
 
-    assert data["card"].note == "Скидка 30% уже учтена"
+    assert data["card"].note == "Цена за месяц, скидка 30% уже учтена"
     assert data["card"].rows[0] == ("Старт", "100 ГБ", "2 устр.", "83 ₽")
     assert [p["label"] for p in data["plans"]] == [
         "Старт · 83 ₽",

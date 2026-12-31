@@ -92,4 +92,4 @@ async def test_without_a_picture_the_words_are_sent(monkeypatch, broken):
     assert await CardBanner()._render_media({"card": CARD}, manager) is None
     text = await CardText()._render_text({"card": CARD}, manager)
     assert text == "Старт на месяц\n<b>119 ₽</b>\n100 ГБ, 2 устройства"
-    assert "<b>Ультра</b> 1 ТБ · свой IP" in await CardText(TABLE)._render_text({}, manager)
+    assert "<b>Ультра</b> 1 ТБ · свой IP" in await CardText(lambda _: TABLE)._render_text({}, manager)

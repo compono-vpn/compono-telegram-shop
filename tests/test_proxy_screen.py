@@ -309,7 +309,9 @@ class TestConfirmScreen:
     async def test_getter(self):
         dm = make_dialog_manager()
         dm.start_data = {"payment_url": "https://t.me/$x", "price": "49 ★"}
-        assert await proxy_confirm_getter(dm) == {
+        data = await proxy_confirm_getter(dm)
+        assert data.pop("card").label == "Прокси для Telegram"
+        assert data == {
             "url": "https://t.me/$x",
             "price": "49 ★",
             "stars_only": 1,

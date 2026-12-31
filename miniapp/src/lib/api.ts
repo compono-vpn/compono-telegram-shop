@@ -6,7 +6,10 @@ export type Me = {
   trial: boolean
   buy: string
   plan_id: number | null
+  out_of_traffic: boolean
   connect_url: string
+  connect_label: string
+  connect_first: boolean
   has_devices: boolean
   proxy_url: string
   support_url: string
@@ -23,7 +26,7 @@ export type Plan = {
   id: number
   title: string
   limits: string
-  changes: boolean
+  change_note: string
   durations: Duration[]
 }
 export type Method = {
@@ -34,7 +37,7 @@ export type Method = {
   crypto: boolean
   free: boolean
 }
-export type Methods = { title: string; changes: boolean; methods: Method[] }
+export type Methods = { title: string; change_note: string; methods: Method[] }
 export type Choice = { plan_id: number; days: number }
 export type Payment = { id: string; url: string; invoice: boolean }
 export type Device = { id: string; title: string; sub: string | null }

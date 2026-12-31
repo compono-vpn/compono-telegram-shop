@@ -17,7 +17,6 @@ from aiogram_dialog.widgets.style import Style
 from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
-from src.bot.banner_card import Card
 from src.bot.keyboards import back_main_menu_button, connect_buttons
 from src.bot.states import MainMenu, Subscription
 from src.bot.widgets import CardBanner, CardText, I18nFormat, IgnoreUpdate
@@ -54,8 +53,8 @@ from .handlers import (
 PAY_STYLE = Style(style=ButtonStyle.PRIMARY)
 
 subscription = Window(
-    CardBanner(Card("", "Подписка")),
-    CardText(Card("", "Подписка")),
+    CardBanner("subscription"),
+    CardText("subscription"),
     Row(
         Button(
             text=I18nFormat("btn-trial-monthly-upgrade"),
@@ -202,7 +201,7 @@ payment_method = Window(
 )
 
 crypto_asset = Window(
-    CardBanner(Card("Выберите монету и сеть", "Крипта")),
+    CardBanner("crypto-asset"),
     I18nFormat("msg-subscription-crypto-asset"),
     Group(
         Select(
@@ -289,7 +288,7 @@ confirm = Window(
 )
 
 success_payment = Window(
-    CardBanner(Card("", "Оплачено")),
+    CardBanner("paid-now"),
     I18nFormat("msg-subscription-success"),
     Row(
         *connect_buttons,
@@ -301,7 +300,7 @@ success_payment = Window(
 )
 
 success_trial = Window(
-    CardBanner(Card("Пробный период", "Включён", "осталось подключить устройство")),
+    CardBanner("trial-on"),
     I18nFormat("msg-subscription-trial"),
     Row(
         *connect_buttons,
@@ -320,7 +319,7 @@ success_trial = Window(
 )
 
 failed = Window(
-    CardBanner(Card("", "Ошибка")),
+    CardBanner("failed"),
     I18nFormat("msg-subscription-failed"),
     *back_main_menu_button,
     IgnoreUpdate(),
@@ -330,7 +329,7 @@ failed = Window(
 PROXY_CONNECT_STYLE = Style(style=ButtonStyle.SUCCESS)
 
 proxy_confirm = Window(
-    CardBanner(Card("Прокси для Telegram", "Pro", "на 30 дней")),
+    CardBanner(),
     I18nFormat("msg-proxy-confirm"),
     Url(
         text=I18nFormat("btn-proxy-pay"),
@@ -354,7 +353,7 @@ proxy_confirm = Window(
 )
 
 proxy_success = Window(
-    CardBanner(Card("Прокси для Telegram", "Готово")),
+    CardBanner("proxy-done"),
     Format("{proxy_message}"),
     Url(
         text=I18nFormat("btn-proxy-pro"),
@@ -388,7 +387,7 @@ proxy_success = Window(
 )
 
 promocode = Window(
-    CardBanner(Card("", "Промокод")),
+    CardBanner("promocode"),
     I18nFormat("msg-subscription-promocode"),
     MessageInput(func=on_promocode_input),
     Row(
@@ -404,7 +403,7 @@ promocode = Window(
 )
 
 promocode_success = Window(
-    CardBanner(Card("Промокод", "Активирован")),
+    CardBanner("promocode-done"),
     I18nFormat("msg-subscription-promocode-success"),
     Row(
         *connect_buttons,

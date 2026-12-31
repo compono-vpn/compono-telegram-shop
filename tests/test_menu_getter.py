@@ -144,20 +144,6 @@ def _sub(status=SubscriptionStatus.ACTIVE, left=timedelta(days=24, hours=3), **k
     return make_user(subscription=subscription)
 
 
-def _primary(data):
-    """The one blue button of the screen, as src/bot/routers/menu/dialog.py picks it."""
-    return [
-        name
-        for name, shown in {
-            "offer": data["offer_first"],
-            "trial": data["trial_available"],
-            "connect": data["connectable"] and not data["offer_first"],
-            "renew": data["renewable"] and not data["connectable"],
-        }.items()
-        if shown
-    ]
-
-
 pytestmark = pytest.mark.rubles
 
 
@@ -165,25 +151,25 @@ class TestNewUser:
     async def test_sees_the_trial_terms_and_the_cheapest_price(self):
         data = await call_menu_getter(billing=_billing(trial_plan=_trial_plan(), has_used_trial=False))
 
-        assert data["card"] == Card("Пробный период", "2 дня", "бесплатно, 5 ГБ, 1 устройство")
+        assert data["card"] == Card("Попробуйте VPN", "2 дня", "бесплатно, 5 ГБ, 1 устройство")
         assert data["plans_label"] == "Тарифы от 119 ₽"
-        assert _primary(data) == ["trial"]
+        assert data["main"] == "trial"
 
     async def test_without_a_trial_sees_the_month_offer(self):
         data = await call_menu_getter()
 
-        assert data["card"] == Card("Старт на месяц", "119 ₽", "100 ГБ, 2 устройства")
-        assert data["offer_label"] == "Старт на месяц · 119 ₽"
-        assert data["plans_label"] == "Все тарифы"
-        assert _primary(data) == ["offer"]
+        assert data["card"] == Card("VPN на месяц", "119 ₽", "100 ГБ, 2 устройства")
+        assert data["offer_label"] == "Купить за 119 ₽"
+        assert data["plans_label"] == "Другие тарифы"
+        assert data["main"] == "offer"
 
     async def test_a_personal_discount_is_named(self):
         data = await call_menu_getter(billing=_billing(price="83", discount=30))
 
         assert data["card"] == Card(
-            "Старт на месяц, скидка 30%", "83 ₽", "100 ГБ, 2 устройства"
+            "VPN на месяц, скидка 30%", "83 ₽", "100 ГБ, 2 устройства"
         )
-        assert data["offer_label"] == "Старт на месяц · 83 ₽"
+        assert data["offer_label"] == "Купить за 83 ₽"
 
     async def test_no_price_still_opens_the_plans(self):
         billing = _billing()
@@ -192,7 +178,7 @@ class TestNewUser:
         data = await call_menu_getter(billing=billing)
 
         assert data["card"].big == "Тарифы"
-        assert _primary(data) == []
+        assert data["main"] == ""
 
 
 class TestTrial:
@@ -201,20 +187,23 @@ class TestTrial:
 
         data = await call_menu_getter(user, remnawave=_remnawave(used_bytes=4096))
 
-        assert data["card"] == Card("Пробный период", "1 день", "осталось бесплатно")
-        assert _primary(data) == ["offer"]
-        assert data["connectable"] and not data["offer_second"]
+        assert data["card"] == Card("Пробный период", "Ещё 1 день", "Понравилось? Месяц за 119 ₽")
+        assert data["main"] == "offer"
+        assert data["offer_label"] == "Купить месяц за 119 ₽"
+        assert data["guide"] and not data["connect_more"]
 
     async def test_a_trial_not_connected_yet_connects_first_and_still_sees_the_price(self):
         data = await call_menu_getter(_sub(is_trial=True, left=timedelta(days=1, hours=5)))
 
-        assert _primary(data) == ["connect"]
-        assert data["offer_second"] and data["offer_label"] == "Старт на месяц · 119 ₽"
+        assert data["main"] == "connect"
+        assert data["offer_label"] == "Купить месяц за 119 ₽"
+        assert data["card"].sub == "Нажмите «Подключить VPN»"
+        assert not data["guide"]
 
     async def test_the_last_hours_are_counted_in_hours(self):
         data = await call_menu_getter(_sub(is_trial=True, left=timedelta(hours=5, minutes=30)))
 
-        assert data["card"].big == "5 часов"
+        assert data["card"].big == "Ещё 5 часов"
 
     @pytest.mark.parametrize(
         ("status", "left", "label"),
@@ -226,42 +215,58 @@ class TestTrial:
     async def test_an_ended_trial_sees_only_the_offer(self, status, left, label):
         data = await call_menu_getter(_sub(status, left, is_trial=True))
 
-        assert data["card"] == Card(label, "119 ₽", "Старт на месяц")
-        assert _primary(data) == ["offer"]
-        assert not data["connectable"] and not data["renewable"]
+        assert data["card"] == Card(label, "119 ₽", "за месяц, 100 ГБ, 2 устройства")
+        assert data["main"] == "offer"
+        assert not data["guide"] and not data["renewable"]
 
 
 class TestPaid:
-    async def test_active_sees_the_days_left_and_connects(self):
+    async def test_active_sees_the_days_left(self):
         billing = _billing()
 
-        data = await call_menu_getter(_sub(), billing=billing)
+        data = await call_menu_getter(_sub(), billing, _remnawave(used_bytes=4096))
 
-        until = format_date(datetime_now() + timedelta(days=24, hours=5))
-        assert data["card"] == Card(f"Старт до {until}", "24 дня", "100 ГБ, 2 устройства")
-        assert _primary(data) == ["connect"]
+        until = format_date(datetime_now() + timedelta(days=24, hours=3))
+        assert data["card"] == Card(
+            f"«Старт» оплачен до {until}", "Ещё 24 дня", "100 ГБ в месяц, 2 устройства"
+        )
+        assert data["main"] == ""
         assert data["renewable"] and data["plans_label"] == "Сменить тариф"
         billing.calculate_price.assert_not_awaited()
+
+    async def test_paid_but_never_connected_connects_first(self):
+        data = await call_menu_getter(_sub())
+
+        assert data["main"] == "connect"
+        assert data["card"].sub == "Нажмите «Подключить VPN»"
+
+    async def test_the_last_days_put_renewing_first(self):
+        data = await call_menu_getter(
+            _sub(left=timedelta(days=2, hours=3)), remnawave=_remnawave(used_bytes=4096)
+        )
+
+        assert data["main"] == "renew"
+        assert data["card"] == Card("Подписка закончится через", "2 дня", "Продлите, дни не сгорят")
 
     async def test_expired_renews(self):
         data = await call_menu_getter(_sub(SubscriptionStatus.EXPIRED, timedelta(days=-1)))
 
-        assert data["card"].big == "Закончился"
-        assert _primary(data) == ["renew"]
+        assert data["card"].big == "Закончилась"
+        assert data["main"] == "renew"
 
     async def test_out_of_traffic_says_when_it_returns(self):
         data = await call_menu_getter(_sub(SubscriptionStatus.LIMITED))
 
-        assert data["card"] == Card("Старт", "0 ГБ", "трафик израсходован")
+        assert data["card"] == Card("Трафик закончился", "0 ГБ", "осталось из 100 ГБ в месяц")
         assert data["reset_time"]
-        assert _primary(data) == ["renew"]
+        assert data["main"] == "change" and not data["renewable"]
 
     @pytest.mark.parametrize("is_trial", [True, False])
     async def test_disabled_is_sent_to_support_not_to_checkout(self, is_trial):
         data = await call_menu_getter(_sub(SubscriptionStatus.DISABLED, is_trial=is_trial))
 
-        assert data["card"].sub == "напишите в поддержку"
-        assert _primary(data) == []
+        assert data["card"].sub == "Напишите в поддержку"
+        assert data["main"] == ""
 
     async def test_without_an_end_date_there_is_nothing_to_renew(self):
         user = _sub()

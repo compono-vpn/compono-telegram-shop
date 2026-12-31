@@ -8,10 +8,11 @@ from aiogram_dialog.widgets.media import Media
 from aiogram_dialog.widgets.text import Text
 from loguru import logger
 
-from src.bot.banner_card import AnyCard, render_card
+from src.bot.banner_card import AnyCard, banner, render_card
 from src.core.constants import CONFIG_KEY
 
-CardSource = Union[AnyCard, Callable[[dict[str, Any]], AnyCard]]
+# The name of a banner text without values ("connect" reads "card-connect"), or a function.
+CardSource = Union[str, Callable[[dict[str, Any]], AnyCard]]
 
 
 def _from_getter(data: dict[str, Any]) -> AnyCard:
@@ -19,7 +20,7 @@ def _from_getter(data: dict[str, Any]) -> AnyCard:
 
 
 def _resolve(source: CardSource, data: dict[str, Any]) -> AnyCard:
-    return source(data) if callable(source) else source
+    return banner(source) if isinstance(source, str) else source(data)
 
 
 async def _picture(card: AnyCard, manager: DialogManager) -> Optional[str]:
