@@ -161,7 +161,6 @@ msg-help-person =
 
     A person will answer you, and the answer will come here.
 
-help-support-write = Write your reply right here in this chat. You can attach a screenshot or a receipt.
 help-support-received = ✅ Message received. The answer will come here. Want to add something? Just write again.
 help-support-unsupported = You can send text, a picture or a PDF up to 5 MB here.
 help-support-too-many = ⚠️ This message was not sent: too many messages in a row. Please try again later.

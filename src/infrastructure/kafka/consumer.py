@@ -23,9 +23,10 @@ from src.infrastructure.kafka.base_consumer import SupervisedKafkaConsumer
 from src.services.dedicated_ip import offer_country_choice
 from src.services.notification import NotificationService
 from src.services.source_survey import offer_source_survey
-from src.services.support_desk import deliver_reply, tell_owner
+from src.services.support_desk import deliver_reply, is_support_event, tell_owner
 from src.services.user import UserService
 
+SUPPORT_EVENTS = frozenset({"support_ticket", "support_reply"})
 CRYPTO_OUTCOMES = frozenset({"underpaid", "expired", "expired_underpaid", "needs_review"})
 
 
@@ -87,6 +88,11 @@ class UserNotificationConsumer(SupervisedKafkaConsumer):
                 await self._handle_redirect(telegram_id, payload)
             elif msg_type == "crypto_payment":
                 await self._handle_crypto_payment(telegram_id, payload)
+            elif msg_type in SUPPORT_EVENTS and not is_support_event(payload):
+                KAFKA_CONSUMER_DISCARDED_MESSAGES_TOTAL.labels(
+                    consumer=self.consumer_name, reason="malformed_support_event"
+                ).inc()
+                logger.error(f"Discarding a malformed '{msg_type}' event")
             elif msg_type == "support_ticket":
                 await self._handle_support_ticket(payload)
             elif msg_type == "support_reply":

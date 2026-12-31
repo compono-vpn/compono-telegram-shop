@@ -2,10 +2,17 @@ import base64
 from io import BytesIO
 from typing import Any, Optional, Union
 
+import aiohttp
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import BaseFilter, CommandObject, CommandStart
-from aiogram.types import CallbackQuery, Message, ReactionTypeEmoji
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    ReactionTypeEmoji,
+)
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from aiogram_dialog.api.internal import CONTEXT_KEY
 from dishka import FromDishka
@@ -13,9 +20,15 @@ from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
 from redis.asyncio import Redis
 
-from src.bot.states import DashboardUser, DashboardUsers, Help, Subscription
+from src.bot.states import DashboardUser, DashboardUsers, Help, MainMenu, Subscription
 from src.core.config import AppConfig
-from src.core.constants import CONTAINER_KEY, SUPPORT_CHAT_KEY, SUPPORT_PREFIX, SUPPORT_REPLY
+from src.core.constants import (
+    CONTAINER_KEY,
+    SUPPORT_CHAT_KEY,
+    SUPPORT_PREFIX,
+    SUPPORT_REPLY,
+    USER_KEY,
+)
 from src.core.enums import SupportTopic
 from src.core.i18n.texts import t
 from src.core.metrics import SUPPORT_MESSAGES_TOTAL
@@ -23,7 +36,15 @@ from src.core.utils.formatters import format_user_log as log
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.client import BillingClientError
 from src.models.dto import UserDto
-from src.services.support_desk import current_chat, keep_chat, open_chat, topic_from_start_param
+from src.services.support_desk import (
+    continue_chat,
+    current_chat,
+    keep_chat,
+    link_note,
+    open_chat,
+    support_link,
+    topic_from_start_param,
+)
 
 router = Router(name=__name__)
 
@@ -35,6 +56,8 @@ TEXT_INPUT_GROUPS = (DashboardUser, DashboardUsers)
 def expects_text(data: dict[str, Any]) -> bool:
     context = data.get(CONTEXT_KEY)
     state = context.state if context else None
+    if state == MainMenu.MAIN:
+        return bool(data[USER_KEY].is_privileged)
     return state == Subscription.PROMOCODE or any(state in group for group in TEXT_INPUT_GROUPS)
 
 
@@ -79,7 +102,7 @@ async def on_support_start(
 ) -> None:
     topic = topic_from_start_param(command.args) or SupportTopic.GENERAL
     logger.info(f"{log(user)} Opened support by link, topic '{topic}'")
-    await open_chat(redis_client, user, topic)
+    await open_chat(redis_client, user, topic, link_note(command.args, topic))
     await show_support(dialog_manager)
 
 
@@ -87,19 +110,32 @@ async def on_support_start(
 @router.callback_query(F.data.startswith(SUPPORT_PREFIX))
 async def on_support_button(
     callback: CallbackQuery,
+    bot: Bot,
     user: UserDto,
     dialog_manager: DialogManager,
     redis_client: FromDishka[Redis],
+    config: FromDishka[AppConfig],
 ) -> None:
-    if callback.data == SUPPORT_REPLY:
-        await keep_chat(redis_client, user.telegram_id)
-        if isinstance(callback.message, Message):
-            await callback.message.answer(t("help-support-write"))
+    is_reply = callback.data == SUPPORT_REPLY
+    topic = SupportTopic.GENERAL
+    if not is_reply:
+        topic = SupportTopic((callback.data or "").removeprefix(SUPPORT_PREFIX))
+    if not config.support_desk_enabled:
+        text = t("btn-help-person")
+        url = await support_link(config, bot, topic, t("help-person-general"))
+        button = InlineKeyboardButton(text=text, url=url)
+        await bot.send_message(
+            chat_id=user.telegram_id,
+            text=text,
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]]),
+        )
         await callback.answer()
         return
-    topic = SupportTopic((callback.data or "").removeprefix(SUPPORT_PREFIX))
-    logger.info(f"{log(user)} Opened support by button, topic '{topic}'")
-    await open_chat(redis_client, user, topic)
+    logger.info(f"{log(user)} Opened support by button '{callback.data}'")
+    if is_reply:
+        await keep_chat(redis_client, user.telegram_id)
+    else:
+        await open_chat(redis_client, user, topic)
     await show_support(dialog_manager)
     await callback.answer()
 
@@ -125,6 +161,15 @@ async def _download(bot: Bot, attachment: tuple[str, str]) -> dict[str, str]:
     return {"name": name, "content": base64.b64encode(buffer.getvalue()).decode()}
 
 
+async def _send(billing: BillingClient, request: dict[str, Any]) -> bool:
+    try:
+        return await billing.send_support_message(**request)
+    except BillingClientError as exception:
+        if exception.status_code:
+            raise
+    return await billing.send_support_message(**request)
+
+
 @inject
 @router.message(SupportChat())
 async def on_support_message(
@@ -143,19 +188,26 @@ async def on_support_message(
         return
 
     try:
-        waiting = await billing.send_support_message(
-            telegram_id=user.telegram_id,
-            name=user.name,
-            username=user.username or "",
-            language=str(user.language),
-            topic=support_chat.get("topic", ""),
-            plan=support_chat.get("plan", ""),
-            check=support_chat.get("check", ""),
-            body=body,
-            dedup_key=str(message.message_id),
-            file=await _download(bot, attachment) if attachment else None,
-        )
-    except (BillingClientError, TelegramAPIError, OSError, TimeoutError) as exception:
+        request = {
+            "telegram_id": user.telegram_id,
+            "name": user.name,
+            "username": user.username or "",
+            "language": str(user.language),
+            "topic": support_chat.get("topic", ""),
+            "plan": support_chat.get("plan", ""),
+            "check": support_chat.get("check", ""),
+            "body": body,
+            "dedup_key": str(message.message_id),
+            "file": await _download(bot, attachment) if attachment else None,
+        }
+        waiting = await _send(billing, request)
+    except (
+        BillingClientError,
+        TelegramAPIError,
+        aiohttp.ClientError,
+        OSError,
+        TimeoutError,
+    ) as exception:
         status = getattr(exception, "status_code", None)
         result = {429: "too-many", 400: "unsupported"}.get(status or 0, "failed")
         SUPPORT_MESSAGES_TOTAL.labels(result=result.replace("-", "_")).inc()
@@ -165,7 +217,7 @@ async def on_support_message(
 
     SUPPORT_MESSAGES_TOTAL.labels(result="received").inc()
     logger.info(f"{log(user)} Wrote to support")
-    await keep_chat(redis_client, user.telegram_id)
+    await continue_chat(redis_client, user.telegram_id)
     if not waiting:
         await message.answer(t("help-support-received"))
         return

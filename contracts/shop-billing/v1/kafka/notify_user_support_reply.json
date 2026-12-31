@@ -1,0 +1,7 @@
+{
+  "telegram_id": 123456789,
+  "type": "support_reply",
+  "ticket_id": 12,
+  "message_id": 34,
+  "body": "Answer"
+}

@@ -78,6 +78,7 @@ def setup_logger() -> None:
     logger.add(
         sink=sys.stderr,
         level=LOG_LEVEL,
+        diagnose=False,
         format=LOG_FORMAT,
         colorize=True,
     )
@@ -85,6 +86,7 @@ def setup_logger() -> None:
     logger.add(
         sink=LOG_DIR / LOG_FILENAME,
         level=LOG_LEVEL,
+        diagnose=False,
         format=LOG_FORMAT,
         rotation="1GB",
         retention="3 days",

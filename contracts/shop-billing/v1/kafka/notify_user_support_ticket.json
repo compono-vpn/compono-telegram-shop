@@ -1,0 +1,8 @@
+{
+  "telegram_id": 123456789,
+  "type": "support_ticket",
+  "ticket_id": 12,
+  "topic": "connect",
+  "plan": "active",
+  "again": true
+}

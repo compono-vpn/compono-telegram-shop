@@ -161,7 +161,6 @@ msg-help-person =
 
     Sizga operator javob beradi, javob shu yerga keladi.
 
-help-support-write = Javobingizni shu chatning oʻzida yozing. Skrinshot yoki chekni ham yuborishingiz mumkin.
 help-support-received = ✅ Xabar qabul qilindi. Javob shu yerga keladi. Yana biror narsa qoʻshmoqchimisiz? Shunchaki yozing.
 help-support-unsupported = Bu yerga matn, rasm yoki 5 MB gacha PDF yuborish mumkin.
 help-support-too-many = ⚠️ Bu xabar yuborilmadi: ketma-ket juda koʻp xabar yozildi. Keyinroq urinib koʻring.

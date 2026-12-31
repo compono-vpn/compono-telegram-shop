@@ -1,7 +1,9 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import aiohttp
 import pytest
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramNetworkError
 from aiogram.types import Document, PhotoSize
@@ -9,18 +11,21 @@ from aiogram.types import Document, PhotoSize
 from src.bot.middlewares.garbage import GarbageMiddleware
 from src.bot.routers.extra import support as router
 from src.bot.routers.extra.support import SupportChat
-from src.bot.states import DashboardUsers, Help, Subscription
+from src.bot.states import DashboardUsers, Help, MainMenu, Subscription
 from src.core.config import AppConfig
 from src.core.constants import CONTAINER_KEY, SUPPORT_CHAT_KEY, SUPPORT_REPLY, USER_KEY
 from src.core.enums import Locale, SupportTopic
-from src.core.storage.keys import SupportChatKey
+from src.core.storage.keys import CancelSurveyAwaitingTextKey, SupportChatKey
 from src.infrastructure.billing.client import BillingClientError
+from src.infrastructure.kafka.consumer import UserNotificationConsumer
 from src.services import support_desk
 from tests.conftest import make_config, make_subscription, make_user, unwrap_inject
 from tests.test_payment_message_gates import _message, _payment, _throttled
 
 UID = 555001
 KEY = SupportChatKey(telegram_id=UID).pack()
+SURVEY = CancelSurveyAwaitingTextKey(telegram_id=UID).pack()
+EVENTS = Path(__file__).parents[1] / "contracts/shop-billing/v1/kafka"
 REPLY = {"ticket_id": 7, "message_id": 31, "body": "Готово <b>"}
 
 
@@ -35,6 +40,9 @@ class FakeRedis:
     async def set(self, key, value, ex=None):
         assert ex
         self.values[key] = value
+
+    async def delete(self, key):
+        self.values.pop(key, None)
 
 
 def desk_config(on=True):
@@ -83,6 +91,46 @@ async def test_which_messages_go_to_support(extra, chat, on, state, taken):
     assert result == ({SUPPORT_CHAT_KEY: {"topic": "paid"}} if taken else False)
 
 
+@pytest.mark.parametrize(("privileged", "taken"), [(True, False), (False, True)])
+async def test_the_main_menu_search_belongs_to_the_team(privileged, taken):
+    payload = data(FakeRedis(**{KEY: "{}"}), state=MainMenu.MAIN)
+    payload[USER_KEY] = SimpleNamespace(is_privileged=privileged)
+    assert bool(await SupportChat()(_message(text="777"), **payload)) == taken
+
+
+async def press(button, redis_client, on=True):
+    bot = AsyncMock()
+    manager = AsyncMock()
+    config = desk_config(on)
+    config.bot.support_username.get_secret_value.return_value = "help_account"
+    await unwrap_inject(router.on_support_button)(
+        callback=MagicMock(data=button, answer=AsyncMock()),
+        bot=bot,
+        user=make_user(telegram_id=UID),
+        dialog_manager=manager,
+        redis_client=redis_client,
+        config=config,
+    )
+    return bot, manager
+
+
+async def test_the_reply_button_leaves_other_screens_and_ends_the_survey():
+    redis_client = FakeRedis(**{KEY: '{"topic": "paid"}', SURVEY: "payment"})
+    _, manager = await press(SUPPORT_REPLY, redis_client)
+    assert manager.start.await_args.kwargs["state"] == Help.PERSON
+    assert redis_client.values == {KEY: '{"topic": "paid"}'}
+
+
+@pytest.mark.parametrize("button", [SUPPORT_REPLY, "support:paid"])
+async def test_old_buttons_lead_to_the_account_while_the_desk_is_off(button):
+    redis_client = FakeRedis()
+    bot, manager = await press(button, redis_client, on=False)
+    manager.start.assert_not_awaited()
+    assert not redis_client.values
+    markup = bot.send_message.await_args.kwargs["reply_markup"]
+    assert "help_account" in markup.inline_keyboard[0][0].url
+
+
 async def test_a_payment_never_goes_to_support():
     assert not await SupportChat()(_payment(), **data(FakeRedis(**{KEY: "{}"})))
 
@@ -101,7 +149,7 @@ async def test_a_message_to_support_stays_in_the_chat(chat):
     message.delete.assert_not_awaited()
 
 
-async def write(chat, *, waiting=False, error=None, message=None):
+async def write(chat, *, waiting=False, error=None, message=None, download_error=None):
     redis_client = FakeRedis(**{KEY: json.dumps(chat)})
     billing = AsyncMock()
     billing.send_support_message.return_value = waiting
@@ -109,6 +157,8 @@ async def write(chat, *, waiting=False, error=None, message=None):
     bot = AsyncMock()
 
     async def download(file_id, destination):
+        if download_error:
+            raise download_error
         destination.write(b"png")
 
     bot.download.side_effect = download
@@ -155,6 +205,22 @@ async def test_a_picture_is_passed_on():
     sent = billing.send_support_message.await_args.kwargs
     assert sent["body"] == "вот"
     assert sent["file"] == {"name": "photo.jpg", "content": "cG5n"}
+
+
+async def test_a_picture_that_cannot_be_read_is_reported_to_the_customer():
+    size = PhotoSize(file_id="s", file_unique_id="s", width=1, height=1, file_size=10)
+    billing, answers, _ = await write(
+        {}, message=_message(photo=[size]), download_error=aiohttp.ClientPayloadError("url")
+    )
+    billing.send_support_message.assert_not_awaited()
+    assert "не отправлено" in answers.answer.await_args.args[0]
+
+
+async def test_a_message_is_sent_again_after_a_timeout():
+    billing, answers, _ = await write({}, error=[BillingClientError(0, "timeout"), False])
+    first, second = billing.send_support_message.await_args_list
+    assert first == second
+    assert "Сообщение получено" in answers.answer.await_args.args[0]
 
 
 @pytest.mark.parametrize(
@@ -205,6 +271,14 @@ def test_links_that_open_support(param, topic):
     assert support_desk.topic_from_start_param(param) == topic
 
 
+@pytest.mark.parametrize(
+    ("param", "note"),
+    [("support", ""), ("support-paid", ""), ("support-b2b-biz-tg", "link: b2b-biz-tg")],
+)
+def test_a_named_link_shows_where_the_customer_came_from(param, note):
+    assert support_desk.link_note(param, support_desk.topic_from_start_param(param)) == note
+
+
 async def deliver(error=None, user=None, redis_client=None, report_error=None):
     bot = AsyncMock()
     bot.send_message.side_effect = error
@@ -250,6 +324,42 @@ async def test_an_answer_waits_while_telegram_is_unreachable():
             TelegramNetworkError(MagicMock(), "timeout"), make_user(), redis_client=redis_client
         )
     assert not redis_client.values
+
+
+async def test_a_new_answer_keeps_the_chosen_topic():
+    redis_client = FakeRedis(**{KEY: '{"topic": "paid"}'})
+    await deliver(user=make_user(telegram_id=UID), redis_client=redis_client)
+    assert redis_client.values[KEY] == '{"topic": "paid"}'
+
+
+async def test_a_failing_report_does_not_hold_up_other_notices(monkeypatch):
+    monkeypatch.setattr(support_desk, "REPORT_PAUSES", (0, 0))
+    bot, billing, _ = await deliver(
+        user=make_user(telegram_id=UID), report_error=BillingClientError(503, "x")
+    )
+    bot.send_message.assert_awaited_once()
+    assert billing.report_support_delivery.await_count == 3
+
+
+@pytest.mark.parametrize("name", ["support_ticket", "support_reply"])
+def test_events_of_billing_are_understood(name):
+    event = json.loads((EVENTS / f"notify_user_{name}.json").read_text())
+    assert support_desk.is_support_event(event)
+    for field in set(event) & {"ticket_id", "message_id", "body"}:
+        assert not support_desk.is_support_event(event | {field: None})
+        assert not support_desk.is_support_event({k: v for k, v in event.items() if k != field})
+
+
+async def test_a_malformed_event_is_dropped():
+    container = MagicMock()
+    consumer = UserNotificationConsumer(make_config(), container)
+    await consumer._handle_message({"type": "support_reply", "telegram_id": UID, "body": "x"})
+    container.assert_not_called()
+
+
+def test_logs_never_print_values_of_variables():
+    source = Path("src/core/logger.py").read_text()
+    assert source.count("diagnose=False") == source.count("logger.add(")
 
 
 async def tell(config=None, error=None):
