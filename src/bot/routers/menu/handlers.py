@@ -416,8 +416,7 @@ async def on_menu_renew(
 
 async def _speak(dialog_manager: DialogManager, user_service: UserService, locale: Locale) -> None:
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
-    user.language = locale
-    await user_service.update(user)
+    await user_service.set_language(user.telegram_id, locale)
     # A fresh update: the texts of this one are bound to the old language.
     await dialog_manager.bg().start(MainMenu.MAIN, mode=StartMode.RESET_STACK)
 

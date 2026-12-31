@@ -15,7 +15,7 @@ from src.core.constants import (
     TIME_5M,
     TIME_10M,
 )
-from src.core.enums import UserRole
+from src.core.enums import Locale, UserRole
 from src.core.i18n.texts import choose_language, store_language
 from src.core.storage.key_builder import StorageKey, build_key
 from src.core.storage.keys import RecentActivityUsersKey
@@ -123,6 +123,14 @@ class UserService(BaseService):
         await self._repopulate_user_cache(user.telegram_id, updated_dto)
         logger.info(f"Updated user '{user.telegram_id}'")
         return updated_dto
+
+    async def set_language(self, telegram_id: int, language: Locale) -> None:
+        """Sent alone: the user of an update also carries the subscription."""
+        billing_user = await self.billing.update_user(
+            telegram_id, {"language": store_language(language)}
+        )
+        await self._repopulate_user_cache(telegram_id, billing_user_to_dto(billing_user))
+        logger.info(f"Changed the language of user '{telegram_id}'")
 
     async def compare_and_update(
         self,

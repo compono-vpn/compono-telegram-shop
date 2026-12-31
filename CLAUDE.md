@@ -47,7 +47,8 @@ Languages: `APP_LOCALES` lists what is offered (ru, en, uk, uz, kk have every cu
 fails when one is missing or a banner cannot be drawn). A text without a translation falls back to Russian, which is on
 purpose for admin texts and for the price, outage and server broadcasts. The language is chosen once, at first contact
 (`choose_language`), and changed only by the customer: «Ещё» → «Язык», or the one button on the first screen. The
-database default is `EN`, so a chosen English is stored as `EN-US` and a plain `EN` reads as Russian. Code that writes
+database default is `EN`, so a chosen English is stored as `EN-US` and a plain `EN` reads as
+Russian; versions before the languages cannot load `EN-US`, so go back with `APP_LOCALES=ru`, not with an old image. Code that writes
 to a customer outside an update wraps `t()` in `speaking(user.language)`. Server names in the VPN app are Russian for
 everyone, so texts keep them. `bot_user_languages_total{telegram,shown}` counts languages, never who has which.
 

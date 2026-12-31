@@ -61,6 +61,7 @@ async def test_languages():
     shop = ShopE2E(extra_env={"APP_LOCALES": "ru,en,uk,uz,kk"})
     shop.billing.add_user(DEV_ID, "Owner", role="DEV")
     shop.billing.add_user(OLD, "Анна")
+    shop.billing.add_active_subscription(OLD, days_left=24)
     try:
         await shop.start()
         more = {code: say(code, "btn-menu-more") for code in ("ru", "en", "uk", "uz")}

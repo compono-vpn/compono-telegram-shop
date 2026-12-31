@@ -227,6 +227,16 @@ class TestUpdate:
 # ---------------------------------------------------------------------------
 
 
+async def test_a_chosen_language_is_sent_alone():
+    billing = AsyncMock()
+    billing.update_user.return_value = _make_billing_user(Language="UK")
+    svc, _, _ = _make_service(billing)
+
+    await svc.set_language(100, Locale.UK)
+
+    billing.update_user.assert_awaited_once_with(100, {"language": "uk"})
+
+
 class TestGetByRole:
     async def test_returns_list_of_users(self):
         billing = AsyncMock()
