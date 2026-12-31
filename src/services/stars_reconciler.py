@@ -36,10 +36,15 @@ MIN_AGE = timedelta(minutes=5)
 WINDOW = timedelta(days=6)
 ALERT_TTL_SECONDS = 24 * 3600
 GRANT_WINDOW = timedelta(hours=1)
-BUSY_LIMIT = timedelta(hours=1)
+BUSY_LIMIT = timedelta(hours=6)
 CHECKED_KEY = "stars_reconcile_checked"
 SINCE_KEY = "stars_reconcile_since"
+UNREAD_ALERT_KEY = "stars_reconcile_alert:unread"
 ALERT_KEY = "stars_reconcile_alert:{charge_id}"
+
+
+class StarsLedgerUnreadError(Exception):
+    pass
 
 
 @dataclass
@@ -66,11 +71,11 @@ class StarsReconciler:
         try:
             ledger = await self._ledger()
         except TelegramRetryAfter as exception:
-            if await self._unchecked_for() >= BUSY_LIMIT:
-                raise
             logger.warning(f"Telegram stays busy, the next run reads the ledger: {exception}")
+            await self._report_unread(exception)
             return
         await self.redis_client.set(CHECKED_KEY, self.now.isoformat())
+        await self.redis_client.delete(UNREAD_ALERT_KEY)
         failed: list[tuple[UUID, Charge]] = []
         for payment_id, charges in ledger.items():
             newest = max(charge.refunded_at or charge.date for charge in charges)
@@ -91,6 +96,20 @@ class StarsReconciler:
 
     async def _unchecked_for(self) -> timedelta:
         return self.now - await self._remembered(CHECKED_KEY)
+
+    async def _report_unread(self, exception: TelegramRetryAfter) -> None:
+        """One message for a long wait, not one for every run."""
+        unread = await self._unchecked_for()
+        if unread < BUSY_LIMIT or not await self.redis_client.set(
+            UNREAD_ALERT_KEY, "1", nx=True, ex=ALERT_TTL_SECONDS
+        ):
+            return
+        hours = int(unread.total_seconds() // 3600)
+        raise StarsLedgerUnreadError(
+            f"Telegram уже {hours} ч не показывает список платежей звёздами. "
+            "Сверка идёт дальше сама, раз в 10 минут. "
+            f"Платежи старше {WINDOW.days} дней она не проверит."
+        ) from exception
 
     async def _remembered(self, key: str) -> datetime:
         await self.redis_client.set(key, self.now.isoformat(), nx=True)
