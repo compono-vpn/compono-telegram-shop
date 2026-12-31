@@ -26,7 +26,14 @@ export type Plan = {
   changes: boolean
   durations: Duration[]
 }
-export type Method = { id: string; title: string; price: string; crypto: boolean; free: boolean }
+export type Method = {
+  id: string
+  title: string
+  sub: string
+  price: string
+  crypto: boolean
+  free: boolean
+}
 export type Methods = { title: string; changes: boolean; methods: Method[] }
 export type Choice = { plan_id: number; days: number }
 export type Payment = { id: string; url: string; invoice: boolean }
@@ -51,10 +58,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
-  me: () => call<Me>("GET", "me"),
+  me: (again: boolean) => call<Me>("GET", again ? "me?again=true" : "me"),
   plans: () => call<{ plans: Plan[] }>("GET", "plans"),
   methods: (choice: Choice) => call<Methods>("POST", "methods", choice),
-  pay: (choice: Choice & { method: string }) => call<Payment>("POST", "pay", choice),
+  pay: (choice: Choice & { method: string; price: string }) => call<Payment>("POST", "pay", choice),
   payment: (id: string) => call<{ status: string }>("GET", `payments/${id}`),
   trial: () => call<{ ok: boolean }>("POST", "trial"),
   devices: () => call<Devices>("GET", "devices"),
@@ -70,6 +77,7 @@ const TEXTS: Record<string, string> = {
   method_not_offered: "Этот способ оплаты сейчас недоступен",
   payment_failed: "Не получилось создать платёж, попробуйте ещё раз",
   free_in_bot: "Эта покупка бесплатна для вас, оформите её в боте",
+  price_changed: "Цена изменилась, проверьте её и нажмите ещё раз",
   trial_used: "Пробный период уже был использован",
   trial_unavailable: "Пробный период сейчас недоступен",
   expired: "Закройте приложение и откройте его снова",

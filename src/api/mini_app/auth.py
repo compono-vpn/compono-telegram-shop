@@ -50,8 +50,11 @@ async def current_user(
     if not user.is_privileged:
         settings = await settings_service.get()
         restricted = settings.access_mode == AccessMode.RESTRICTED
-        if config.mini_app_for != MiniAppAudience.EVERYONE or restricted:
+        channel_gate = config.bot.channel_address or settings.channel_required
+        if config.mini_app_for != MiniAppAudience.EVERYONE or restricted or channel_gate:
             raise HTTPException(403, "closed")
+        if settings.rules_required and not user.is_rules_accepted:
+            raise HTTPException(403, "start_the_bot")
     try:
         subscription = await billing.get_current_subscription(user.telegram_id)
         user.current_subscription = (

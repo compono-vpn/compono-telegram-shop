@@ -26,7 +26,7 @@ def create_app(config: AppConfig, dispatcher: Dispatcher) -> FastAPI:
     @app.middleware("http")
     async def no_cache_api(request: Request, call_next):
         response: Response = await call_next(request)
-        if request.url.path.startswith(f"{PREFIX}/assets/"):
+        if response.status_code == 200 and request.url.path.startswith(f"{PREFIX}/assets/"):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"

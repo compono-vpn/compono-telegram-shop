@@ -14,7 +14,7 @@ import {
   Screen,
   Segments,
 } from "@/components/ui"
-import { api, type Choice, errorText, type Me, type Payment } from "@/lib/api"
+import { api, type Choice, errorText, type Me, type Method, type Payment } from "@/lib/api"
 
 type Page = "home" | "plans" | "methods" | "waiting" | "paid" | "devices"
 
@@ -25,6 +25,8 @@ const BACK: Partial<Record<Page, Page>> = {
   devices: "home",
 }
 const FINAL = ["COMPLETED", "CANCELED", "FAILED", "REFUNDED"]
+
+const subscriptionOf = (me?: Me) => JSON.stringify([me?.plan_id, me?.card])
 
 const openLink = (url: string) =>
   url.startsWith("https://t.me/") ? WebApp.openTelegramLink(url) : WebApp.openLink(url)
@@ -137,6 +139,10 @@ function Plans(props: {
         onChange={(id) => choose(Number(id), duration.days)}
       />
       <p className="mt-3 text-[15px] text-muted">{plan.limits}</p>
+      {props.current && !plans.some((p) => p.id === props.current) && (
+        <p className="mt-3 text-[15px]">Ваш тариф больше не продаётся, выберите другой.</p>
+      )}
+      {plan.changes && <ChangeWarning />}
       <Heading>Срок</Heading>
       <Options
         label="Срок"
@@ -153,6 +159,12 @@ function Plans(props: {
   )
 }
 
+const ChangeWarning = () => (
+  <p className="mt-3 text-[15px] text-muted">
+    Текущая подписка будет заменена выбранной без пересчёта оставшегося срока.
+  </p>
+)
+
 function Methods({ choice, onPay }: { choice: Choice; onPay: (payment: Payment) => void }) {
   const [picked, setPicked] = useState("")
   const { data, error, refetch } = useQuery({
@@ -160,21 +172,25 @@ function Methods({ choice, onPay }: { choice: Choice; onPay: (payment: Payment) 
     queryFn: () => api.methods(choice),
   })
   const pay = useMutation({
-    mutationFn: (method: string) => api.pay({ ...choice, method }),
+    mutationFn: (method: Method) =>
+      api.pay({ ...choice, method: method.id, price: method.price }),
     onSuccess: onPay,
-    onError: (error) => toast.error(errorText(error)),
+    onError: (error) => {
+      toast.error(errorText(error))
+      refetch()
+    },
   })
   if (error) return <Failed text={errorText(error)} retry={() => refetch()} />
   if (!data) return <Loading />
   const method = data.methods.find((m) => m.id === picked) ?? data.methods[0]
   if (!method) return <Failed text="Оплата сейчас недоступна" retry={() => refetch()} />
   if (method.free)
-    return <Failed text="Эта покупка бесплатна для вас, оформите её в боте" retry={WebApp.close} />
+    return <Failed text="Эта покупка бесплатна для вас, оформите её в боте" action="Открыть бота" retry={WebApp.close} />
 
   return (
     <Screen
       footer={
-        <Button loading={pay.isPending} onClick={() => pay.mutate(method.id)}>
+        <Button loading={pay.isPending} onClick={() => pay.mutate(method)}>
           Оплатить {method.price}
         </Button>
       }
@@ -182,15 +198,13 @@ function Methods({ choice, onPay }: { choice: Choice; onPay: (payment: Payment) 
       <p className="pt-10 text-[17px] text-muted">{data.title}</p>
       <h1 className="text-6xl font-extrabold leading-tight tracking-tighter">{method.price}</h1>
       {data.changes && (
-        <p className="mt-3 text-[15px] text-muted">
-          Текущая подписка будет заменена выбранной без пересчёта оставшегося срока.
-        </p>
+        <ChangeWarning />
       )}
       <Heading>Способ оплаты</Heading>
       <Options
         label="Способ оплаты"
         value={method.id}
-        options={data.methods.map((m) => ({ value: m.id, title: m.title, price: m.price }))}
+        options={data.methods.map((m) => ({ value: m.id, title: m.title, sub: m.sub, price: m.price }))}
         onChange={setPicked}
       />
       {method.crypto && (
@@ -203,21 +217,9 @@ function Methods({ choice, onPay }: { choice: Choice; onPay: (payment: Payment) 
   )
 }
 
-function Waiting(props: { payment: Payment; done: (status: string) => void; cancel: () => void }) {
-  const { payment, done } = props
-  const { data } = useQuery({
-    queryKey: ["payment", payment.id],
-    queryFn: () => api.payment(payment.id),
-    refetchInterval: 3000,
-    staleTime: 0,
-  })
-  const status = data?.status
-  useEffect(() => {
-    if (status && FINAL.includes(status)) done(status)
-  }, [status, done])
-
+function Waiting(props: { open: () => void }) {
   return (
-    <Screen footer={<Button onClick={() => launch(payment, props.cancel)}>Открыть оплату ещё раз</Button>}>
+    <Screen footer={<Button onClick={props.open}>Открыть оплату ещё раз</Button>}>
       <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center" role="status">
         <h1 className="text-3xl font-bold">Ждём оплату</h1>
         <p className="mt-2 text-[17px] text-muted">
@@ -235,7 +237,7 @@ const launch = (payment: Payment, onCancel: () => void) =>
       })
     : openLink(payment.url)
 
-function Paid({ me, home }: { me: Me; home: () => void }) {
+function Paid({ me, ready, home }: { me: Me; ready: boolean; home: () => void }) {
   return (
     <Screen
       footer={
@@ -246,7 +248,7 @@ function Paid({ me, home }: { me: Me; home: () => void }) {
     >
       <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center">
         <h1 className="text-5xl font-extrabold tracking-tight">Оплачено</h1>
-        {me.plan_id && (
+        {ready && (
           <p className="mt-2 text-[17px] text-muted">
             {[me.card.label, me.card.big].filter(Boolean).join(", ")}
           </p>
@@ -306,12 +308,23 @@ export function App() {
   const [page, setPage] = useState<Page>("home")
   const [choice, setChoice] = useState<Choice | null>(null)
   const [payment, setPayment] = useState<Payment | null>(null)
+  const [before, setBefore] = useState("")
   const me = useQuery({
     queryKey: ["me"],
-    queryFn: api.me,
+    queryFn: () => api.me(page === "paid"),
     // Billing opens the subscription a moment after the payment completes.
-    refetchInterval: ({ state }) => (page === "paid" && !state.data?.plan_id ? 3000 : false),
+    refetchInterval: ({ state }) =>
+      page === "paid" && subscriptionOf(state.data) === before ? 3000 : false,
   })
+  // Runs on every screen, so a payment made after "back" is noticed too.
+  const paying = useQuery({
+    queryKey: ["payment", payment?.id],
+    queryFn: () => api.payment(payment!.id),
+    enabled: payment !== null,
+    refetchInterval: page === "waiting" ? 3000 : 8000,
+    staleTime: 0,
+  })
+  const status = payment ? paying.data?.status : undefined
 
   const go = (next: Page) => {
     window.scrollTo(0, 0)
@@ -330,17 +343,19 @@ export function App() {
     return () => void WebApp.BackButton.offClick(onBack)
   }, [page])
 
-  const [finish] = useState(() => async (status: string) => {
-    if (status !== "COMPLETED") {
+  useEffect(() => {
+    if (!status || !FINAL.includes(status)) return
+    setPayment(null)
+    if (status === "COMPLETED") {
+      client.removeQueries({ queryKey: ["plans"] })
+      client.removeQueries({ queryKey: ["methods"] })
+      go("paid")
+      client.invalidateQueries({ queryKey: ["me"] })
+    } else if (page === "waiting") {
       toast.error("Оплата не завершена, попробуйте ещё раз")
       go("methods")
-      return
     }
-    client.removeQueries({ queryKey: ["plans"] })
-    client.removeQueries({ queryKey: ["methods"] })
-    await client.refetchQueries({ queryKey: ["me"] })
-    go("paid")
-  })
+  }, [status, page, client])
 
   if (me.error && !me.data) return <Failed text={errorText(me.error)} retry={() => me.refetch()} />
   if (!me.data) return <Loading />
@@ -360,13 +375,14 @@ export function App() {
         choice={choice}
         onPay={(created) => {
           setPayment(created)
+          setBefore(subscriptionOf(me.data))
           launch(created, () => go("methods"))
           go("waiting")
         }}
       />
     )
-  if (page === "waiting" && payment) return <Waiting payment={payment} done={finish} cancel={() => go("methods")} />
-  if (page === "paid") return <Paid me={me.data} home={() => go("home")} />
+  if (page === "waiting" && payment) return <Waiting open={() => launch(payment, () => go("methods"))} />
+  if (page === "paid") return <Paid me={me.data} ready={subscriptionOf(me.data) !== before} home={() => go("home")} />
   if (page === "devices") return <DevicesPage />
   return <Home me={me.data} go={go} />
 }

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Optional, cast
+from uuid import UUID
 
 from aiogram import Bot
 from aiogram_dialog import DialogManager
@@ -13,9 +15,13 @@ from src.bot.routers.subscription.checkout_experiments import CHECKOUT_EVENT_CAC
 from src.core.constants import USER_KEY
 from src.core.enums import PaymentGatewayType, PurchaseType, SubscriptionStatus
 from src.core.utils.adapter import DialogDataAdapter
-from src.infrastructure.billing import BillingClient
+from src.infrastructure.billing import BillingClient, billing_price_details_to_dto
 from src.models.dto import PlanDto, UserDto
-from src.services.bot_payments import is_crypto_gateway, offered_crypto_assets
+from src.services.bot_payments import (
+    is_crypto_gateway,
+    new_purchase_superseded,
+    offered_crypto_assets,
+)
 from src.services.channel_incentive import ChannelIncentiveService
 from src.services.experiment import ExperimentService
 from src.services.notification import NotificationService
@@ -35,7 +41,11 @@ def purchase_type_for(user: UserDto, plan_id: Optional[int]) -> PurchaseType:
 
 def can_buy(user: UserDto) -> bool:
     subscription = user.current_subscription
-    return subscription is None or subscription.get_status != SubscriptionStatus.DISABLED
+    if subscription is None:
+        return True
+    if subscription.get_status == SubscriptionStatus.DISABLED:
+        return False
+    return subscription.is_trial or not subscription.is_unlimited
 
 
 @dataclass
@@ -69,11 +79,32 @@ class CheckoutSession:
         await self.redis.set(self._key, json.dumps(kept), ex=SESSION_TTL)
 
 
+async def _drop_stale_payment(
+    session: CheckoutSession, billing: BillingClient, cache_key: str, price: Decimal
+) -> None:
+    """Forget a pending payment that would buy nothing or charge another price than shown.
+
+    A dialog loses its payments when the customer moves on; the app's outlive that in Redis.
+    """
+    cache = handlers._load_payment_data(cast(DialogManager, session))
+    if cache_key not in cache:
+        return
+    transaction = await billing.get_transaction(UUID(cache[cache_key]["payment_id"]))
+    if (
+        transaction is None
+        or transaction.Pricing is None
+        or Decimal(str(billing_price_details_to_dto(transaction.Pricing).final_amount)) != price
+        or await new_purchase_superseded(billing, transaction)
+    ):
+        cache.pop(cache_key)
+
+
 async def create_payment(
     session: CheckoutSession,
     plan: PlanDto,
     days: int,
     gateway_type: PaymentGatewayType,
+    price: Decimal,
     *,
     billing: BillingClient,
     notification_service: NotificationService,
@@ -92,6 +123,7 @@ async def create_payment(
         metadata = {"chain": asset.chain, "token": asset.token}
         cache_key = f"{cache_key}:{asset.id}"
 
+    await _drop_stale_payment(session, billing, cache_key, price)
     payment = await handlers._reusable_payment(dialog, billing, cache_key)
     if payment is None:
         payment = await handlers._create_payment_and_get_data(

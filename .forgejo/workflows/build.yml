@@ -43,10 +43,25 @@ jobs:
       - name: tests
         run: uv run pytest tests/ -v
 
+  mini-app:
+    runs-on: docker
+    container:
+      image: node:22.23.4-bookworm
+    steps:
+      - name: checkout
+        run: |
+          git clone "https://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@git.bdtfs.com/${GITHUB_REPOSITORY}.git" .
+          if [ -n "${GITHUB_HEAD_REF:-}" ]; then git checkout -q "origin/${GITHUB_HEAD_REF}"; else git checkout -q "$GITHUB_SHA"; fi
+      - name: type check and build
+        run: |
+          cd miniapp
+          npm ci --no-audit --no-fund
+          npm run build
+
   version:
     runs-on: docker
     if: github.event_name != 'pull_request'
-    needs: [lint-and-test]
+    needs: [lint-and-test, mini-app]
     container:
       image: docker:27-cli
     outputs:

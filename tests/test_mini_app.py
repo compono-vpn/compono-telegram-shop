@@ -81,6 +81,12 @@ def test_a_disabled_subscription_cannot_be_paid_over() -> None:
     assert not can_buy(make_user(subscription=subscription))
 
 
+def test_an_unlimited_subscription_is_not_sold_again() -> None:
+    subscription = make_subscription()
+    subscription.expire_at = datetime(2099, 1, 1, tzinfo=timezone.utc)
+    assert not can_buy(make_user(subscription=subscription))
+
+
 def test_devices_are_listed_and_only_own_ones_removed(
     client: TestClient, visitor: Any, services: dict[type, Any]
 ) -> None:

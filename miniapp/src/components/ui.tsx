@@ -132,12 +132,12 @@ export function Loading() {
   )
 }
 
-export function Failed({ text, retry }: { text: string; retry: () => void }) {
+export function Failed(props: { text: string; action?: string; retry: () => void }) {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-8 text-center">
-      <p className="text-lg">{text}</p>
-      <Button onClick={retry} className="max-w-60">
-        Повторить
+      <p className="text-lg">{props.text}</p>
+      <Button onClick={props.retry} className="max-w-60">
+        {props.action ?? "Повторить"}
       </Button>
     </div>
   )

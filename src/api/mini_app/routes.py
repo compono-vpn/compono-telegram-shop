@@ -28,7 +28,7 @@ from src.bot.plan_screen import (
     price_text,
     split_name,
 )
-from src.bot.proxy_view import free_url, load_proxy_view, primary_phone_url
+from src.bot.proxy_view import free_url, load_proxy_view, primary_desktop_url, primary_phone_url
 from src.bot.routers.menu.handlers import _record_trial_activation
 from src.bot.routers.subscription.checkout_experiments import build_checkout_context
 from src.bot.routers.subscription.month_offer import MonthOffer, month_offer
@@ -51,6 +51,7 @@ from src.services.bot_payments import (
     display_currency,
     is_crypto_gateway,
     is_stars_gateway,
+    offered_crypto_assets,
     offered_plan,
 )
 from src.services.channel_incentive import ChannelIncentiveService
@@ -79,6 +80,7 @@ class Choice(BaseModel):
 
 class PayRequest(Choice):
     method: str
+    price: str
 
 
 def _card(card: Card) -> dict[str, str]:
@@ -88,6 +90,11 @@ def _card(card: Card) -> dict[str, str]:
 def _limits(plan: PlanDto) -> str:
     limits = f"{format_traffic(plan.traffic_limit)}, {format_devices(plan.device_limit)}"
     return f"{limits}, {DEDICATED_IP_CELL}" if is_ultra_tag(getattr(plan, "tag", None)) else limits
+
+
+def _coin() -> str:
+    asset = offered_crypto_assets()[0]
+    return f"{asset.token}, сеть {asset.chain.capitalize()}"
 
 
 def _buy_label(paid: bool, offer: Optional[MonthOffer]) -> str:
@@ -159,6 +166,7 @@ async def me(
     referral_service: FromDishka[ReferralService],
     settings_service: FromDishka[SettingsService],
     translator_hub: FromDishka[TranslatorHub],
+    again: bool = False,
 ) -> dict[str, Any]:
     subscription = user.current_subscription
     paid = bool(subscription and not subscription.is_trial)
@@ -181,7 +189,8 @@ async def me(
     i18n = translator_hub.get_translator_by_locale(locale=config.default_locale)
     referral = billing_settings_to_dto(await billing.get_settings()).referral
     proxy = await load_proxy_view(billing, user)
-    saw_screen(user, "app_home")
+    if not again:
+        saw_screen(user, "app_home")
     return {
         "card": _card(card),
         "trial": bool(trial),
@@ -191,7 +200,9 @@ async def me(
         if active and subscription and subscription.url
         else "",
         "has_devices": bool(active and subscription and subscription.has_devices_limit),
-        "proxy_url": (primary_phone_url(proxy) if proxy.entitled else "")
+        "proxy_url": (
+            (primary_phone_url(proxy) or primary_desktop_url(proxy)) if proxy.entitled else ""
+        )
         or (free_url(proxy) if proxy.personal_loaded else ""),
         "support_url": format_username_to_url(
             config.bot.support_username.get_secret_value(), i18n.get("contact-support-help")
@@ -222,8 +233,12 @@ async def plans(
         billing, experiment_service, user, await channel_incentive_service.discount_context(user)
     )
 
-    async def duration(plan: PlanDto, days: int) -> dict[str, Any]:
-        pricing = await prices.get(plan, days, currency)
+    async def duration(plan: PlanDto, days: int) -> Optional[dict[str, Any]]:
+        try:
+            pricing = await prices.get(plan, days, currency)
+        except Exception:
+            logger.opt(exception=True).warning(f"No price for plan '{plan.id}', {days} days")
+            return None
         monthly = ""
         if days > MONTH_DAYS and pricing.final_amount > 0:
             months = Decimal(12) if days == 365 else Decimal(days) / MONTH_DAYS
@@ -238,16 +253,18 @@ async def plans(
         }
 
     async def row(plan: PlanDto) -> dict[str, Any]:
+        durations = await asyncio.gather(*(duration(plan, d.days) for d in plan.durations))
         return {
             "id": plan.id,
             "title": split_name(plan.name)[1],
             "limits": _limits(plan),
             "changes": purchase_type_for(user, plan.id) == PurchaseType.CHANGE,
-            "durations": await asyncio.gather(*(duration(plan, d.days) for d in plan.durations)),
+            "durations": [priced for priced in durations if priced],
         }
 
     saw_screen(user, "app_plans")
-    return {"plans": await asyncio.gather(*(row(plan) for plan in offered))}
+    rows = await asyncio.gather(*(row(plan) for plan in offered))
+    return {"plans": [priced for priced in rows if priced["durations"]]}
 
 
 @router.post("/methods")
@@ -281,6 +298,7 @@ async def methods(
                 "id": gateway.type.value,
                 "title": i18n.get("gateway-name", gateway_type=gateway.type),
                 "price": price_text(pricing.final_amount, gateway.currency.value),
+                "sub": _coin() if is_crypto_gateway(gateway.type) else "",
                 "crypto": is_crypto_gateway(gateway.type),
                 "free": pricing.is_free,
             }
@@ -315,8 +333,11 @@ async def pay(
     prices = Prices(
         billing, experiment_service, user, await channel_incentive_service.discount_context(user)
     )
-    if (await prices.get(plan, choice.days, gateway.currency.value)).is_free:
+    pricing = await prices.get(plan, choice.days, gateway.currency.value)
+    if pricing.is_free:
         raise HTTPException(409, "free_in_bot")
+    if price_text(pricing.final_amount, gateway.currency.value) != choice.price:
+        raise HTTPException(409, "price_changed")
 
     lock = redis_client.lock(f"mini_app_pay:{user.telegram_id}", timeout=60, blocking_timeout=20)
     async with lock:
@@ -325,6 +346,7 @@ async def pay(
             plan,
             choice.days,
             gateway.type,
+            Decimal(str(pricing.final_amount)),
             billing=billing,
             notification_service=notification_service,
             experiment_service=experiment_service,

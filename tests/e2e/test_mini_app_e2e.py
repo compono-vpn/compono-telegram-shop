@@ -23,7 +23,7 @@ from .test_stars_only_e2e import PROD_ROWS, _pre_checkout  # noqa: E402
 if not os.environ.get("SHOP_E2E") or not redis_server_binary():
     pytest.skip("set SHOP_E2E=1 (needs redis-server)", allow_module_level=True)
 
-NEW, TRIAL, PAID, STRANGER, DISABLED = (840000001 + i for i in range(5))
+NEW, TRIAL, PAID, STRANGER, LATER = (840000001 + i for i in range(5))
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
@@ -52,7 +52,7 @@ def mini_app_shop(audience: str = "EVERYONE") -> ShopE2E:
     stars = [g for g in billing.gateways if g["Type"] == "TELEGRAM_STARS"]
     billing.gateways[:] = [*PROD_ROWS, *stars, PLAIDLY_ROW]
     billing.add_user(DEV_ID, "Owner", role="DEV")
-    for uid in (NEW, TRIAL, PAID, DISABLED):
+    for uid in (NEW, TRIAL, PAID, LATER):
         billing.add_user(uid, "Анна")
     billing.add_active_subscription(TRIAL, days_left=2, is_trial=True)
     billing.add_active_subscription(PAID, days_left=24)
@@ -122,7 +122,7 @@ async def test_methods_keep_the_bot_order_with_crypto_last(shop: ShopE2E) -> Non
 
 
 async def test_stars_payment_charges_the_shown_price_once(shop: ShopE2E) -> None:
-    choice = {"plan_id": 1, "days": 30, "method": "TELEGRAM_STARS"}
+    choice = {"plan_id": 1, "days": 30, "method": "TELEGRAM_STARS", "price": "119 ★"}
     before = len(shop.tg.invoices)
 
     status, first = await call(shop, NEW, "POST", "pay", choice)
@@ -142,7 +142,8 @@ async def test_stars_payment_charges_the_shown_price_once(shop: ShopE2E) -> None
 async def test_the_server_decides_the_purchase_type(
     shop: ShopE2E, plan_id: int, expected: str
 ) -> None:
-    choice = {"plan_id": plan_id, "days": 30, "method": "PLATEGA"}
+    price = {1: "119 ₽", 2: "239 ₽"}[plan_id]
+    choice = {"plan_id": plan_id, "days": 30, "method": "PLATEGA", "price": price}
 
     status, payment = await call(shop, PAID, "POST", "pay", choice)
 
@@ -163,9 +164,36 @@ async def test_nothing_outside_the_offer_can_be_bought(
 ) -> None:
     before = len(shop.billing.created)
 
-    result = await call(shop, NEW, "POST", "pay", {"method": "TELEGRAM_STARS", **choice})
+    result = await call(shop, NEW, "POST", "pay", {"method": "TELEGRAM_STARS", "price": "1 ★", **choice})
 
     assert result == (404, {"detail": detail}) and len(shop.billing.created) == before
+
+
+async def test_a_payment_older_than_a_new_trial_is_not_reused(shop: ShopE2E) -> None:
+    choice = {"plan_id": 1, "days": 30, "method": "PLATEGA", "price": "119 ₽"}
+    _, before = await call(shop, LATER, "POST", "pay", choice)
+    shop.billing.add_active_subscription(LATER, is_trial=True)
+
+    _, after = await call(shop, LATER, "POST", "pay", choice)
+    _, again = await call(shop, LATER, "POST", "pay", choice)
+
+    assert after["id"] != before["id"] and again == after
+
+
+async def test_a_changed_price_is_shown_before_it_is_charged(shop: ShopE2E) -> None:
+    before = len(shop.billing.created)
+    choice = {"plan_id": 1, "days": 30, "method": "PLATEGA", "price": "99 ₽"}
+
+    result = await call(shop, NEW, "POST", "pay", choice)
+
+    assert result == (409, {"detail": "price_changed"}) and len(shop.billing.created) == before
+
+
+async def test_a_missing_file_is_not_cached(shop: ShopE2E) -> None:
+    async with ClientSession() as session:
+        url = f"http://127.0.0.1:{shop.shop_port}/api/v1/app/assets/old.js"
+        async with session.get(url) as response:
+            assert response.status == 404 and "no-store" in response.headers["Cache-Control"]
 
 
 async def test_admins_only_mode_keeps_customers_out() -> None:
