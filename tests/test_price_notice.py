@@ -224,7 +224,7 @@ async def test_channel_texts_are_the_approved_ones():
     assert "год «Старта» сейчас стоит 999 ₽, а с 1 февраля будет стоить 1349 ₽." in first
     assert first.endswith("Вопросы: @compono_support")
     assert last.startswith("<b>Последняя неделя прежних цен</b>")
-    assert last.endswith("Продлить: @compono_bot → «Подписка» → «Продлить»")
+    assert last.endswith("Продлить: @compono_bot → «Продлить»")
 
 
 async def test_each_person_reads_about_their_own_plan():
