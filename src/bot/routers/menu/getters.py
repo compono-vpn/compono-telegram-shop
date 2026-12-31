@@ -8,6 +8,7 @@ from loguru import logger
 
 from src.bot.banner_card import banner
 from src.bot.menu_card import is_ending, offer_card, subscription_card, trial_card
+from src.bot.plan_terms import current_end, plan_queue
 from src.bot.proxy_view import (
     build_proxy_message,
     fallback_buttons,
@@ -116,7 +117,8 @@ async def menu_getter(
         more = active and connection.used and main != "renew" and not offer
 
         if subscription:
-            card = subscription_card(subscription, offer, connection.used)
+            until = current_end(await plan_queue(billing, user))
+            card = subscription_card(subscription, offer, connection.used, until)
         elif trial_plan:
             card = trial_card(trial_plan)
         else:

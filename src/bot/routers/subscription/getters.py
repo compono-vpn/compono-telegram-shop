@@ -23,7 +23,7 @@ from src.bot.plan_screen import (
     price_text,
     saving_percent,
 )
-from src.bot.plan_terms import change_note, waiting_note, waiting_plan
+from src.bot.plan_terms import change_note, plan_queue, queue_note
 from src.bot.proxy_view import (
     PROXY_DURATION_DAYS,
     await_entitlement,
@@ -583,14 +583,16 @@ async def success_payment_getter(
     else:
         raise ValueError(f"User '{user.telegram_id}' has no active subscription after purchase")
 
-    waiting = None
+    waiting = ""
     if purchase_type == PurchaseType.CHANGE:
         user.current_subscription = subscription
-        waiting = await waiting_plan(billing, user)
+        queue = await plan_queue(billing, user)
+        # Without an answer the bought plan may still wait, so the current one is not named.
+        waiting = t("app-paid") if queue is None else queue_note(queue)
 
     return {
         "purchase_type": purchase_type,
-        "waiting_note": waiting_note(waiting) or 0,
+        "waiting_note": waiting or 0,
         "plan_name": plan_title(subscription.plan.name),
         "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
         "device_limit": i18n_format_device_limit(subscription.device_limit),

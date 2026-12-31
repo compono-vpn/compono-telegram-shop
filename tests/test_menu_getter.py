@@ -23,6 +23,7 @@ from src.infrastructure.billing.models import (
     BillingPlan,
     BillingPlanDuration,
     BillingPlanPrice,
+    BillingPlanTerms,
     BillingPriceDetails,
 )
 from tests.conftest import (
@@ -328,3 +329,20 @@ async def test_more_screen_has_the_profile_and_the_app_link():
     assert data["ios_app_url"] == "https://stage.componovpn.com/ios?utm_source=bot&utm_medium=menu"
     text = _i18n().get("msg-menu-info", **data)
     assert data["user_id"] in text and "Anton" in text
+
+
+async def test_the_banner_ends_with_the_current_plan_when_another_one_waits():
+    billing = _billing()
+    billing.get_plan_terms.return_value = BillingPlanTerms.model_validate(
+        {
+            "by_price": True,
+            "now": [
+                {"plan_id": 4, "plan_name": "Ультра", "ends_at": "2030-02-09T09:00:00Z"},
+                {"plan_id": 1, "plan_name": "Старт", "ends_at": "2030-03-11T09:00:00Z"},
+            ],
+        }
+    )
+
+    result = await call_menu_getter(user=make_user(subscription=make_subscription()), billing=billing)
+
+    assert "9 февраля" in result["card"].label

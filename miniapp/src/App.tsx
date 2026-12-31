@@ -27,7 +27,7 @@ const BACK: Partial<Record<Page, Page>> = {
 }
 const FINAL = ["COMPLETED", "CANCELED", "FAILED", "REFUNDED"]
 
-const subscriptionOf = (me?: Me) => JSON.stringify([me?.plan_id, me?.card])
+const subscriptionOf = (me?: Me) => JSON.stringify([me?.plan_id, me?.card, me?.waiting])
 
 const openLink = (url: string) =>
   url.startsWith("https://t.me/") ? WebApp.openTelegramLink(url) : WebApp.openLink(url)
@@ -260,7 +260,7 @@ function Paid({ me, ready, home }: { me: Me; ready: boolean; home: () => void })
       <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center">
         <h1 className="text-5xl font-extrabold tracking-tight">{w("paid")}</h1>
         <p className="mt-2 text-[17px] text-muted">
-          {ready ? me.card.label : w("turning_on")}
+          {ready ? me.waiting || me.card.label : w("turning_on")}
         </p>
         {connect && <p className="mt-1 text-[17px] text-muted">{w("connect_left")}</p>}
       </div>

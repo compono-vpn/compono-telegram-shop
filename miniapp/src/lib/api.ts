@@ -3,6 +3,7 @@ import { WebApp } from "@/lib/telegram"
 export type Card = { label: string; big: string; sub: string }
 export type Me = {
   card: Card
+  waiting: string
   trial: boolean
   buy: string
   plan_id: number | null

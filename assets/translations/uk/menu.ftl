@@ -116,5 +116,6 @@ change-note = Новий тариф увімкнеться одразу післ
 change-note-endless = Новий тариф увімкнеться одразу після оплати й замінить ваш безстроковий.
 date-with-year = { $date } { $year } року
 change-note-now = { $plan } увімкнеться одразу після оплати й працюватиме до { $until }. Дні, що залишилися на { $old }, перерахуємо за ціною тарифів.
-change-note-later = { $plan } працює до { $until }, як і оплачено. Потім увімкнеться { $next }, до { $end }.
+change-note-runs = { $plan } працює до { $until }, як і оплачено.
+change-note-then = Потім увімкнеться { $next }, до { $end }.
 card-language = Мова | Українська |

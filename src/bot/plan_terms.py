@@ -47,14 +47,19 @@ def _day(moment: datetime) -> str:
     return t("date-with-year", date=day, year=str(moment.astimezone(MSK).year))
 
 
-def _later(current: BillingPlanTerm, following: BillingPlanTerm) -> str:
-    return t(
-        "change-note-later",
-        plan=_name(current),
-        until=_day(current.ends_at),
-        next=_name(following),
-        end=_day(following.ends_at),
-    )
+def queue_note(queue: Optional[list[BillingPlanTerm]]) -> str:
+    """Which plan runs until when, if another one waits."""
+    if not queue or len(queue) < 2:  # noqa: PLR2004
+        return ""
+    current, *waiting = queue
+    runs = t("change-note-runs", plan=_name(current), until=_day(current.ends_at))
+    then = [t("change-note-then", next=_name(x), end=_day(x.ends_at)) for x in waiting]
+    return " ".join([runs, *then])
+
+
+def current_end(queue: Optional[list[BillingPlanTerm]]) -> Optional[datetime]:
+    """The end of the current plan when another one waits; the subscription ends after both."""
+    return queue[0].ends_at if queue and len(queue) > 1 else None
 
 
 async def change_note(
@@ -82,22 +87,16 @@ async def change_note(
             until=_day(first.ends_at),
             old=_name(terms.now[0]),
         )
-    bought = next((term for term in terms.after[1:] if term.plan_id == plan_id), None)
-    return _later(first, bought) if bought else ""
+    bought = [i for i, term in enumerate(terms.after) if term.plan_id == plan_id]
+    return queue_note(terms.after[: bought[-1] + 1]) if bought else ""
 
 
-async def waiting_plan(
-    billing: BillingClient, user: UserDto
-) -> Optional[tuple[BillingPlanTerm, BillingPlanTerm]]:
-    """The current plan and the one that starts after it, if there is one."""
+async def plan_queue(billing: BillingClient, user: UserDto) -> Optional[list[BillingPlanTerm]]:
+    """The customer's paid plans in the order they run; None when billing did not say."""
     current = user.current_subscription
     if not current or current.is_trial or current.is_unlimited or not current.is_active:
-        return None
+        return []
     terms = await _terms(billing, user.telegram_id)
-    if not terms or not terms.by_price or len(terms.now) < 2:  # noqa: PLR2004
+    if not terms:
         return None
-    return terms.now[0], terms.now[1]
-
-
-def waiting_note(waiting: Optional[tuple[BillingPlanTerm, BillingPlanTerm]]) -> str:
-    return _later(*waiting) if waiting else ""
+    return terms.now if terms.by_price else []

@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from src.bot.menu_card import subscription_card
-from src.bot.plan_terms import change_note, waiting_note, waiting_plan
+from src.bot.plan_terms import change_note, current_end, plan_queue, queue_note
+from src.bot.routers.subscription import getters
 from src.core.enums import PurchaseType
-from src.core.i18n.texts import speaking
+from src.core.i18n.texts import _hub, speaking
 from src.infrastructure.billing.models import BillingPlanTerms
-from tests.conftest import make_subscription, make_user
+from tests.conftest import make_config, make_subscription, make_user, unwrap_inject
 
 NOW = datetime(2026, 12, 31, 9, tzinfo=timezone.utc)
 START = {"plan_id": 1, "plan_name": "⚡️ Старт", "ends_at": "2027-01-30T09:00:00Z"}
@@ -78,21 +80,36 @@ async def test_a_renewal_needs_no_note():
     billing.get_plan_terms.assert_not_awaited()
 
 
+async def test_every_waiting_plan_is_named():
+    pro = {"plan_id": 2, "plan_name": "Про", "ends_at": "2027-02-20T09:00:00Z"}
+    note = await _note({**DOWN, "now": [ULTRA, pro], "after": [ULTRA, pro, START_AFTER]}, 1)
+    assert note == (
+        "«Ультра» работает до 9 февраля, как и оплачено. "
+        "Потом включится «Про», до 20 февраля. Потом включится «Старт», до 11 марта."
+    )
+
+
 async def test_the_first_screen_shows_the_end_of_the_current_plan():
     user = _customer()
-    waiting = await waiting_plan(_billing({**DOWN, "now": DOWN["after"]}), user)
-    assert waiting
-    assert waiting_note(waiting).startswith("«Ультра» работает до 9 февраля")
+    queue = await plan_queue(_billing({**DOWN, "now": DOWN["after"]}), user)
+    assert queue_note(queue).startswith("«Ультра» работает до 9 февраля")
 
     subscription = user.current_subscription
     subscription.expire_at = datetime.now(timezone.utc) + timedelta(days=70)
-    card = subscription_card(subscription, None, True, waiting[0].ends_at)
+    card = subscription_card(subscription, None, True, current_end(queue))
     assert "9 февраля" in card.label
 
 
-@pytest.mark.parametrize("answer", [UP, RuntimeError("down"), {**DOWN, "by_price": False}])
+@pytest.mark.parametrize(
+    "answer", [UP, RuntimeError("down"), {**DOWN, "now": DOWN["after"], "by_price": False}]
+)
 async def test_nothing_waits(answer):
-    assert await waiting_plan(_billing(answer), _customer()) is None
+    queue = await plan_queue(_billing(answer), _customer())
+    assert (queue_note(queue), current_end(queue)) == ("", None)
+
+
+async def test_no_answer_differs_from_nothing_waiting():
+    assert await plan_queue(_billing(RuntimeError("down")), _customer()) is None
 
 
 @pytest.mark.parametrize("language", ["en", "uk", "uz", "kk"])
@@ -101,3 +118,28 @@ async def test_every_language_names_both_plans_and_dates(language):
         up, down = await _note(UP, 4), await _note(DOWN, 1)
     assert "9" in up and up.count("tart") + up.count("тарт") >= 1
     assert "9" in down and "11" in down
+
+
+@pytest.mark.parametrize(
+    ("answer", "text"),
+    [
+        ({**DOWN, "now": DOWN["after"]}, "«Ультра» работает до 9 февраля, как и оплачено. "),
+        ({"by_price": True, "now": [ULTRA]}, "Готово, теперь у вас тариф «"),
+        (RuntimeError("down"), "Оплачено"),
+    ],
+)
+async def test_after_paying_only_a_running_plan_is_called_yours(monkeypatch, answer, text):
+    user = _customer()
+    subscription = user.current_subscription
+    monkeypatch.setattr(getters, "_await_billing_subscription", AsyncMock(return_value=object()))
+    monkeypatch.setattr(getters, "billing_subscription_to_dto", lambda _: subscription)
+
+    result = await unwrap_inject(getters.success_payment_getter)(
+        dialog_manager=SimpleNamespace(start_data={"purchase_type": PurchaseType.CHANGE}),
+        config=make_config(),
+        user=user,
+        billing=_billing(answer),
+    )
+
+    shown = _hub().get_translator_by_locale("ru").get("msg-subscription-success", **result)
+    assert shown.strip().startswith(text)

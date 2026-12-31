@@ -111,5 +111,6 @@ change-note = The new plan will start right after payment. You will keep your re
 change-note-endless = The new plan will start right after payment and replace your current plan, which has no end date.
 date-with-year = { $date } { $year }
 change-note-now = { $plan } will start right after payment and run until { $until }. We will convert your remaining { $old } days by the price of the plans.
-change-note-later = { $plan } runs until { $until }, as you paid for. Then { $next } will start and run until { $end }.
+change-note-runs = { $plan } runs until { $until }, as you paid for.
+change-note-then = Then { $next } will start and run until { $end }.
 card-language = Language | English |

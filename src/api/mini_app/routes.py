@@ -27,7 +27,7 @@ from src.bot.plan_screen import (
     plan_title,
     price_text,
 )
-from src.bot.plan_terms import change_note, waiting_plan
+from src.bot.plan_terms import change_note, current_end, plan_queue, queue_note
 from src.bot.proxy_view import free_url, load_proxy_view, primary_desktop_url, primary_phone_url
 from src.bot.routers.menu.handlers import _record_trial_activation
 from src.bot.routers.subscription.checkout_experiments import build_checkout_context
@@ -216,10 +216,10 @@ async def me(
     connection = Connection()
     if active:
         connection = await load_connection(user, remnawave_service, billing)
+    queue = None
     if subscription:
-        waiting = await waiting_plan(billing, user)
-        until = waiting[0].ends_at if waiting else None
-        card = subscription_card(subscription, offer, connection.used, until)
+        queue = await plan_queue(billing, user)
+        card = subscription_card(subscription, offer, connection.used, current_end(queue))
     else:
         card = trial_card(trial) if trial else offer_card(offer)
 
@@ -230,6 +230,7 @@ async def me(
         saw_screen(user, "app_home")
     return {
         "card": _card(card),
+        "waiting": queue_note(queue),
         "trial": bool(trial),
         "buy": _buy_label(paid, out_of_traffic, offer) if buying else "",
         "plan_id": subscription.plan.id if paid and subscription else None,
