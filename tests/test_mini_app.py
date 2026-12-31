@@ -13,7 +13,7 @@ from remnapy.models.hwid import HwidDeviceDto
 
 from src.api.mini_app.auth import current_user
 from src.api.mini_app.checkout import can_buy, purchase_type_for
-from src.api.mini_app.routes import PREFIX, router
+from src.api.mini_app.routes import PREFIX, register_mini_app, router
 from src.core.enums import MiniAppAudience, PurchaseType, SubscriptionStatus
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.client import BillingClientError
@@ -153,3 +153,16 @@ async def test_menu_button_is_left_alone_when_the_app_is_off() -> None:
     bot = AsyncMock()
     await set_mini_app_button(bot, MagicMock(mini_app_for=MiniAppAudience.NOBODY))
     bot.set_chat_menu_button.assert_not_awaited()
+
+
+def test_the_app_is_sent_compressed(tmp_path) -> None:
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<html></html>")
+    (tmp_path / "assets" / "index.js").write_text("let a = 1;" * 1000)
+    app = FastAPI()
+    register_mini_app(app, tmp_path)
+
+    response = TestClient(app).get(f"{PREFIX}/assets/index.js")
+
+    assert response.headers["content-encoding"] == "gzip"
+    assert response.text == "let a = 1;" * 1000

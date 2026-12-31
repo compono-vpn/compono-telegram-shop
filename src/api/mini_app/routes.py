@@ -9,6 +9,7 @@ from uuid import UUID
 from aiogram import Bot
 from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fluentogram import TranslatorHub
@@ -475,7 +476,8 @@ def register_mini_app(app: FastAPI, dist: Path) -> None:
     if not (dist / "index.html").is_file():
         logger.warning("The mini app is not built, only its API is served")
         return
-    app.mount(f"{PREFIX}/assets", StaticFiles(directory=dist / "assets"))
+    assets = GZipMiddleware(StaticFiles(directory=dist / "assets"), minimum_size=1000)
+    app.mount(f"{PREFIX}/assets", assets)
 
     @app.get(f"{PREFIX}/", include_in_schema=False)
     async def index() -> FileResponse:
