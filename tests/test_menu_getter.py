@@ -269,7 +269,7 @@ class TestPaid:
 
         data = await call_menu_getter(user)
 
-        assert data["card"].big == "Без срока"
+        assert data["card"].big == "Бессрочный"
         assert not data["renewable"]
 
 

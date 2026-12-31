@@ -65,7 +65,7 @@ def subscription_card(subscription: BaseSubscriptionDto, offer: Optional[MonthOf
     if status == SubscriptionStatus.ACTIVE:
         if subscription.is_trial:
             return Card("Пробный период", time_left(subscription.expire_at), "осталось бесплатно")
-        big = "Без срока"
+        big = "Бессрочный"
         if not subscription.is_unlimited:
             big = time_left(subscription.expire_at)
             title = f"{title} до {format_date(subscription.expire_at)}"
