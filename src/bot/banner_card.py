@@ -66,7 +66,12 @@ def _font(name: str, size: int) -> ImageFont.FreeTypeFont:
 
 
 def _advances(text: str, font: ImageFont.FreeTypeFont, tracking: float) -> list[float]:
-    return [font.getlength(text[:i]) + tracking * i for i in range(len(text) + 1)]
+    """Where each character starts, moved by its own kerning, and where the text ends."""
+    starts = [
+        font.getlength(text[: i + 1]) - font.getlength(char) + tracking * i
+        for i, char in enumerate(text)
+    ]
+    return [*starts, font.getlength(text) + tracking * len(text)]
 
 
 def _fit(text: str, name: str, size: int, width: int, tracking: float) -> ImageFont.FreeTypeFont:

@@ -128,14 +128,17 @@ def test_no_trial_for_a_customer_or_outside_the_experiment(
 
 
 @pytest.mark.parametrize(
-    "audience, chat_id",
-    [(MiniAppAudience.ADMINS, 7), (MiniAppAudience.EVERYONE, None)],
+    "audience, chat_id, host, shown",
+    [
+        (MiniAppAudience.ADMINS, 7, "", "bot.example.com"),
+        (MiniAppAudience.EVERYONE, None, "mirror.example.org", "mirror.example.org"),
+    ],
 )
 async def test_menu_button_reaches_only_the_chosen_chats(
-    audience: MiniAppAudience, chat_id: int | None
+    audience: MiniAppAudience, chat_id: int | None, host: str, shown: str
 ) -> None:
     bot = AsyncMock()
-    config = MagicMock(mini_app_for=audience)
+    config = MagicMock(mini_app_for=audience, mini_app_host=host)
     config.bot.dev_id = 7
     config.domain.get_secret_value.return_value = "bot.example.com"
 
@@ -143,7 +146,7 @@ async def test_menu_button_reaches_only_the_chosen_chats(
 
     sent = bot.set_chat_menu_button.await_args.kwargs
     assert sent["chat_id"] == chat_id
-    assert sent["menu_button"].web_app.url == "https://bot.example.com/api/v1/app/"
+    assert sent["menu_button"].web_app.url == f"https://{shown}/api/v1/app/"
 
 
 async def test_menu_button_is_left_alone_when_the_app_is_off() -> None:

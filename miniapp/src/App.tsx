@@ -42,7 +42,11 @@ function Hero({ card }: { card: Me["card"] }) {
       />
       <div className="relative">
         {card.label && <p className="text-[17px] text-muted">{card.label}</p>}
-        <h1 className="text-6xl font-extrabold leading-tight tracking-tighter">{card.big}</h1>
+        <h1
+          className={`${card.big.length > 11 ? "text-5xl" : "text-6xl"} font-extrabold leading-tight tracking-tighter`}
+        >
+          {card.big}
+        </h1>
         {card.sub && <p className="text-[17px] text-muted">{card.sub}</p>}
       </div>
     </header>

@@ -91,6 +91,7 @@ class AppConfig(BaseConfig, env_prefix="APP_"):
 
     widgets_enabled: bool = False
     mini_app_for: MiniAppAudience = MiniAppAudience.NOBODY
+    mini_app_host: str = ""
     mini_app_dir: Path = BASE_DIR / "miniapp" / "dist"
     # «Помощь» opens the bot's help menu (COM-230) instead of the support chat. Off until the owner
     # approves the texts in assets/translations/ru/help.ftl.

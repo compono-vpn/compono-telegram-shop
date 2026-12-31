@@ -13,7 +13,8 @@ async def set_mini_app_button(bot: Bot, config: AppConfig) -> None:
     if config.mini_app_for == MiniAppAudience.NOBODY:
         return
     chat_id = config.bot.dev_id if config.mini_app_for == MiniAppAudience.ADMINS else None
-    url = f"https://{config.domain.get_secret_value()}{API_V1}/app/"
+    host = config.mini_app_host or config.domain.get_secret_value()
+    url = f"https://{host}{API_V1}/app/"
     try:
         await bot.set_chat_menu_button(
             chat_id=chat_id,

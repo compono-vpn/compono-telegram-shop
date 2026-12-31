@@ -290,6 +290,8 @@ class FakeBilling:
                 # Real billing answers 200 null for an unknown user (InternalHandler.GetUser).
                 return web.json_response(self.users.get(tid))
             if method == "PUT" and tid in self.users:
+                if isinstance(body, dict) and body.get("language"):
+                    self.users[tid]["Language"] = str(body["language"]).upper()
                 return web.json_response(self.users[tid])
         if method == "POST" and route == "/users" and isinstance(body, dict):
             # New bot user (UserService.create, then the middleware's sync call).
@@ -297,6 +299,7 @@ class FakeBilling:
             if tid not in self.users:
                 self.add_user(tid, str(body.get("name") or tid), role=body.get("role") or "USER")
                 self.users[tid]["Source"] = body.get("source")
+                self.users[tid]["Language"] = body.get("language") or "ru"
             return web.json_response(self.users[tid])
         if method == "GET" and route == "/users":
             role = request.query.get("role")
