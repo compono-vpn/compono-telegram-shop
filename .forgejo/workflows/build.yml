@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'stage/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -87,11 +87,14 @@ jobs:
         run: |
           set -euo pipefail
           is_stage=false
-          echo "is_stage=false" >> "$GITHUB_OUTPUT"
+          case "$GITHUB_REF" in refs/heads/stage/*) is_stage=true;; esac
+          echo "is_stage=$is_stage" >> "$GITHUB_OUTPUT"
           latest=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n1)
           [ -z "$latest" ] && latest="v0.0.0"
 
-          if [ -n "${DISPATCH_VERSION:-}" ]; then
+          if [ "$is_stage" = "true" ]; then
+            next="stage-$(git rev-parse --short HEAD)"
+          elif [ -n "${DISPATCH_VERSION:-}" ]; then
             next="$DISPATCH_VERSION"
             case "$next" in v*) ;; *) next="v$next";; esac
           else
