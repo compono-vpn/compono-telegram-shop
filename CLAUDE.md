@@ -83,7 +83,7 @@ still completing the payment after the wait, the user is told the payment arrive
 between 5 minutes and 6 days old: PENDING is completed with handle-free, CANCELED and second charges are refunded and
 the user told, a refund made in Telegram is sent to billing's `/payments/refund` (which cuts the access), anything else
 is one #EventError a day per charge. Charges older than its first run (Redis `stars_reconcile_since`) are never touched. A refund Telegram refuses is tried again on the next run. DEV users are skipped.
-When Telegram asks it to slow down, it waits as told (twice a run, up to a minute each); a longer or third wait is an #EventError.
+When Telegram asks it to slow down, it waits as told (twice a run, up to a minute each); after a longer or third wait the next run reads the ledger, and only an hour without a read (Redis `stars_reconcile_checked`) is an #EventError.
 Every invoice amount is read from the billing transaction (`recorded_pricing`), never from `/pricing/calculate`.
 The confirm screen offers only the payment made for the current choice: a payment creation first forgets the shown
 payment (a failure used to leave the previous choice's invoice behind a new choice's text), and a payment cached for the

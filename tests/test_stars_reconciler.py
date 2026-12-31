@@ -49,7 +49,8 @@ class FakeRedis:
         return True
 
     async def get(self, key):
-        return self.data.get(key)
+        value = self.data.get(key)
+        return value.encode() if isinstance(value, str) else value
 
 
 def _reconciler(ledger, status, *, first=None, role=UserRole.USER, kind="RENEW"):
@@ -284,11 +285,20 @@ async def test_busy_telegram_is_asked_again_after_the_wait_it_names():
 async def test_busy_telegram_leaves_the_work_to_the_next_run(answers):
     r = _reconciler([paid()], "PENDING")
     r.sleep = AsyncMock()
-    r.redis_client.data[CHECKED_KEY] = (NOW - timedelta(minutes=50)).isoformat()
+    r.redis_client.data[CHECKED_KEY] = (NOW - timedelta(minutes=59)).isoformat()
     r.bot.get_star_transactions.side_effect = answers
     await r.run()
+    assert r.sleep.await_count == len(answers) - 1
     r.billing.handle_free_payment.assert_not_awaited()
-    assert r.redis_client.data[CHECKED_KEY] == (NOW - timedelta(minutes=50)).isoformat()
+    assert r.redis_client.data[CHECKED_KEY] == (NOW - timedelta(minutes=59)).isoformat()
+
+
+async def test_other_failures_are_reported_at_once():
+    r = _reconciler([paid()], "PENDING")
+    r.bot.get_star_transactions.side_effect = RuntimeError("broken")
+    with pytest.raises(RuntimeError):
+        await r.run()
+    assert CHECKED_KEY not in r.redis_client.data
 
 
 async def test_telegram_busy_for_an_hour_is_reported():
