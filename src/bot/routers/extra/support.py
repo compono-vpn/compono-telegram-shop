@@ -4,6 +4,7 @@ from typing import Any, Optional, Union
 
 import aiohttp
 from aiogram import Bot, F, Router
+from aiogram.enums import ContentType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import BaseFilter, CommandObject, CommandStart
 from aiogram.types import (
@@ -41,6 +42,7 @@ from src.services.support_desk import (
     current_chat,
     keep_chat,
     link_note,
+    new_chat,
     open_chat,
     support_link,
     topic_from_start_param,
@@ -51,6 +53,14 @@ router = Router(name=__name__)
 MAX_FILE_BYTES = 5 * 1024 * 1024
 ACCEPTED_DOCUMENTS = ("image/jpeg", "image/png", "image/webp", "application/pdf")
 TEXT_INPUT_GROUPS = (DashboardUser, DashboardUsers)
+FIRST_MESSAGE_TYPES = (
+    ContentType.TEXT,
+    ContentType.PHOTO,
+    ContentType.DOCUMENT,
+    ContentType.VOICE,
+    ContentType.VIDEO,
+    ContentType.VIDEO_NOTE,
+)
 
 
 def expects_text(data: dict[str, Any]) -> bool:
@@ -62,11 +72,6 @@ def expects_text(data: dict[str, Any]) -> bool:
 
 
 class SupportChat(BaseFilter):
-    """Takes messages of an open support chat, or with is_open=False those with no chat yet."""
-
-    def __init__(self, is_open: bool = True) -> None:
-        self.is_open = is_open
-
     async def __call__(self, message: Message, **data: Any) -> Union[bool, dict[str, Any]]:
         if not message.from_user or message.successful_payment:
             return False
@@ -77,7 +82,11 @@ class SupportChat(BaseFilter):
         if not config.support_desk_enabled:
             return False
         chat = await current_chat(await container.get(Redis), message.from_user.id)
-        return {SUPPORT_CHAT_KEY: chat or {}} if (chat is not None) == self.is_open else False
+        if chat is None:
+            if message.content_type not in FIRST_MESSAGE_TYPES:
+                return False
+            chat = new_chat(data[USER_KEY], SupportTopic.GENERAL)
+        return {SUPPORT_CHAT_KEY: chat}
 
 
 async def show_support(dialog_manager: DialogManager) -> None:
@@ -230,16 +239,3 @@ async def on_support_message(
         await message.react([ReactionTypeEmoji(emoji="👌")])
     except TelegramAPIError as exception:
         logger.debug(f"{log(user)} Could not react to a support message: {exception}")
-
-
-@inject
-@router.message(SupportChat(is_open=False), F.text | F.photo | F.document)
-async def on_message_without_chat(
-    message: Message,
-    user: UserDto,
-    dialog_manager: DialogManager,
-    redis_client: FromDishka[Redis],
-) -> None:
-    logger.info(f"{log(user)} Wrote to the bot without opening support")
-    await open_chat(redis_client, user, SupportTopic.GENERAL)
-    await show_support(dialog_manager)

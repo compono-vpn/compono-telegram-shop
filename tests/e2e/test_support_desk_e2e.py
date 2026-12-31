@@ -20,7 +20,7 @@ if not os.environ.get("SHOP_E2E") or not redis_server_binary():
 from .test_languages_e2e import send, tap  # noqa: E402
 from .test_stars_only_e2e import _text_update  # noqa: E402
 
-UID, OTHER = 900000401, 900000402
+UID, OTHER, THIRD = 900000401, 900000402, 900000403
 
 
 def picture(uid: int, file_id: str) -> dict[str, Any]:
@@ -37,7 +37,7 @@ async def test_support_in_the_bot():
     shop = ShopE2E(extra_env={"APP_SUPPORT_DESK_ENABLED": "true", "APP_HELP_MENU_ENABLED": "true"})
     shop.tg.files = {"one": b"111", "two": b"222"}
     shop.billing.add_user(DEV_ID, "Owner", role="DEV")
-    for uid in (UID, OTHER):
+    for uid in (UID, OTHER, THIRD):
         shop.billing.add_user(uid, "Анна")
         shop.billing.add_active_subscription(uid, days_left=24)
     got = shop.billing.support_messages
@@ -49,10 +49,13 @@ async def test_support_in_the_bot():
         await shop.start()
 
         await send(shop, UID, _text_update(UID, "/start"), "ru", "Поддержка")
-        person = await send(shop, UID, _text_update(UID, "просто текст"), "ru", "Назад")
-        assert not got
+        await shop.send_update(_text_update(THIRD, "просто текст"))
+        await received(1)
+        assert got[0]["body"] == "просто текст" and got[0]["topic"] == "general"
+        assert got[0]["plan"].startswith("active, ")
+        got.clear()
 
-        menu = await tap(shop, UID, person, "Назад", "ru", "Оплата прошла")
+        menu = await send(shop, UID, _text_update(UID, "/help"), "ru", "Оплата прошла")
         topic = await tap(shop, UID, menu, "Оплата прошла", "ru", "Написать человеку")
         await tap(shop, UID, topic, "Написать человеку", "ru", "Назад")
         deleted = len(shop.tg.calls_of("deleteMessage"))

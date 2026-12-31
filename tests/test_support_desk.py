@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import aiohttp
 import pytest
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramNetworkError
-from aiogram.types import Document, PhotoSize
+from aiogram.types import Dice, Document, PhotoSize, Voice
 
 from src.bot.middlewares.garbage import GarbageMiddleware
 from src.bot.routers.extra import support as router
@@ -78,7 +78,6 @@ def data(redis_client, config=None, state=None):
     [
         ({"text": "не работает"}, True, True, None, True),
         ({"text": "не работает"}, True, True, Help.PERSON, True),
-        ({"text": "не работает"}, False, True, None, False),
         ({"text": "не работает"}, True, False, None, False),
         ({"text": "/start"}, True, True, None, False),
         ({"text": "PROMO"}, True, True, Subscription.PROMOCODE, False),
@@ -135,38 +134,37 @@ async def test_a_payment_never_goes_to_support():
     assert not await SupportChat()(_payment(), **data(FakeRedis(**{KEY: "{}"})))
 
 
+VOICE = Voice(file_id="v", file_unique_id="v", duration=1)
+DICE = Dice(emoji="🎲", value=1)
+
+
 @pytest.mark.parametrize(
-    ("text", "chat", "on", "state", "shown"),
+    ("extra", "on", "state", "taken"),
     [
-        ("не работает", False, True, None, True),
-        ("не работает", True, True, None, False),
-        ("не работает", False, False, None, False),
-        ("/start", False, True, None, False),
-        ("PROMO", False, True, Subscription.PROMOCODE, False),
+        ({"text": "не работает"}, True, None, True),
+        ({"voice": VOICE}, True, None, True),
+        ({"dice": DICE}, True, None, False),
+        ({"text": "не работает"}, False, None, False),
+        ({"text": "/start"}, True, None, False),
+        ({"text": "PROMO"}, True, Subscription.PROMOCODE, False),
     ],
 )
-async def test_which_messages_only_open_support(text, chat, on, state, shown):
-    payload = data(FakeRedis(**({KEY: "{}"} if chat else {})), desk_config(on), state)
-    result = await SupportChat(is_open=False)(_message(text=text), **payload)
-    assert result == ({SUPPORT_CHAT_KEY: {}} if shown else False)
+async def test_a_message_without_a_chat_goes_to_support(extra, on, state, taken):
+    payload = data(FakeRedis(), desk_config(on), state)
+    result = await SupportChat()(_message(**extra), **payload)
+    assert bool(result) == taken
+    if taken:
+        assert result[SUPPORT_CHAT_KEY]["topic"] == "general"
+        assert result[SUPPORT_CHAT_KEY]["plan"]
 
 
-async def test_a_message_without_a_chat_opens_support():
-    redis_client, manager = FakeRedis(), AsyncMock()
-    await unwrap_inject(router.on_message_without_chat)(
-        message=_message(text="не работает"),
-        user=make_user(telegram_id=UID),
-        dialog_manager=manager,
-        redis_client=redis_client,
-    )
-    assert manager.start.await_args.kwargs["state"] == Help.PERSON
-    assert json.loads(redis_client.values[KEY])["topic"] == "general"
-
-
-async def test_an_album_to_support_is_not_throttled():
+@pytest.mark.parametrize("saved", [{KEY: "{}"}, {}])
+async def test_an_album_to_support_is_not_throttled(saved):
     handler = AsyncMock(return_value="handled")
-    payload = data(FakeRedis(**{KEY: "{}"}))
-    assert await _throttled()(handler, _message(caption="1"), payload) == "handled"
+    payload = data(FakeRedis(**saved))
+    size = PhotoSize(file_id="s", file_unique_id="s", width=1, height=1)
+    message = _message(photo=[size], caption="1")
+    assert await _throttled()(handler, message, payload) == "handled"
 
 
 @pytest.mark.parametrize("chat", [{}, {"topic": "paid"}])
