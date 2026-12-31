@@ -12,6 +12,7 @@ from fluentogram import TranslatorHub
 from fluentogram.storage import FileStorage
 
 from src.bot.banner_card import Card
+from src.bot.plan_screen import format_date
 from src.bot.routers.menu.getters import connect_getter as _connect_getter
 from src.bot.routers.menu.getters import info_getter as _info_getter
 from src.bot.routers.menu.getters import menu_getter as _menu_getter
@@ -236,7 +237,8 @@ class TestPaid:
 
         data = await call_menu_getter(_sub(), billing=billing)
 
-        assert data["card"] == Card("Старт", "24 дня", "100 ГБ, 2 устройства")
+        until = format_date(datetime_now() + timedelta(days=24, hours=5))
+        assert data["card"] == Card(f"Старт до {until}", "24 дня", "100 ГБ, 2 устройства")
         assert _primary(data) == ["connect"]
         assert data["renewable"] and data["plans_label"] == "Сменить тариф"
         billing.calculate_price.assert_not_awaited()

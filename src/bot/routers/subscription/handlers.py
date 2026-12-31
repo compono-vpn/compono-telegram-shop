@@ -476,8 +476,24 @@ async def on_buy_proxy(
     )
 
 
+async def _tell_if_nothing_to_sell(
+    user: UserDto, billing: BillingClient, notification_service: NotificationService
+) -> bool:
+    if not await billing.get_available_plans(user.telegram_id):
+        missing = "plans"
+    elif not bot_gateways(await billing.list_active_gateways()):
+        missing = "gateways"
+    else:
+        return False
+    logger.warning(f"{log(user)} No subscription {missing} to offer")
+    await notification_service.notify_user(
+        user=user, payload=MessagePayload(i18n_key=f"ntf-subscription-{missing}-not-available")
+    )
+    return True
+
+
 @inject
-async def on_subscription_start(
+async def on_subscription_start(  # noqa: C901
     start_data: Optional[dict],
     dialog_manager: DialogManager,
     billing: FromDishka[BillingClient],
@@ -487,18 +503,32 @@ async def on_subscription_start(
     redis_client: FromDishka[Redis],
 ) -> None:
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
+    subscription = user.current_subscription
+    paid = bool(subscription and not subscription.is_trial)
     from_menu = bool((start_data or {}).get(FROM_MENU_KEY))
+    month_offer = bool((start_data or {}).get(MONTH_OFFER_KEY))
+    show_plans = bool((start_data or {}).get(SHOW_PLANS_KEY))
 
     if from_menu:
-        logger.info(f"{log(user)} Opened subscription plans menu")
         dialog_manager.dialog_data[FROM_MENU_KEY] = True
 
-    if (start_data or {}).get(MONTH_OFFER_KEY):
+    if month_offer or (show_plans and (subscription or from_menu)):
+        if await _tell_if_nothing_to_sell(user, billing, notification_service):
+            return
+
+    if month_offer and not paid:
         plan = await first_monthly_plan(billing, user.telegram_id)
         dialog_manager.dialog_data["purchase_type"] = PurchaseType.NEW
         if plan is None:
             await dialog_manager.switch_to(state=Subscription.PLANS)
             return
+        await track_checkout_event(
+            dialog_manager=dialog_manager,
+            experiment_service=experiment_service,
+            user=user,
+            event="plan_viewed",
+            plan_id=plan.id,
+        )
         DialogDataAdapter(dialog_manager).save(plan)
         await _select_duration(
             dialog_manager,
@@ -511,9 +541,9 @@ async def on_subscription_start(
         )
         return
 
-    if (start_data or {}).get(SHOW_PLANS_KEY) and (user.current_subscription or from_menu):
-        subscription = user.current_subscription
-        first_purchase = from_menu and (subscription is None or subscription.is_trial)
+    if month_offer or (show_plans and (subscription or from_menu)):
+        logger.info(f"{log(user)} Opened subscription plans menu")
+        first_purchase = from_menu and not paid
         dialog_manager.dialog_data["purchase_type"] = (
             PurchaseType.NEW if first_purchase else PurchaseType.CHANGE
         )

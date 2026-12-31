@@ -5,6 +5,7 @@ from typing import Optional
 
 from src.bot.banner_card import Card
 from src.bot.plan_screen import (
+    format_date,
     format_devices,
     format_period,
     format_traffic,
@@ -64,7 +65,10 @@ def subscription_card(subscription: BaseSubscriptionDto, offer: Optional[MonthOf
     if status == SubscriptionStatus.ACTIVE:
         if subscription.is_trial:
             return Card("Пробный период", time_left(subscription.expire_at), "осталось бесплатно")
-        big = "Без срока" if subscription.is_unlimited else time_left(subscription.expire_at)
+        big = "Без срока"
+        if not subscription.is_unlimited:
+            big = time_left(subscription.expire_at)
+            title = f"{title} до {format_date(subscription.expire_at)}"
         return Card(title, big, limits(subscription.traffic_limit, subscription.device_limit))
     if subscription.is_trial and status in TRIAL_ENDED:
         return offer_card(offer, TRIAL_ENDED[status])

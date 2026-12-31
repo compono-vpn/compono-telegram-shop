@@ -805,6 +805,8 @@ class TestFourthPlanOnThePlanScreen:
             user=make_user(),
             i18n=_translator(),
             billing=billing,
+            experiment_service=None,
+            channel_incentive_service=AsyncMock(),
         )
 
         assert [p["id"] for p in data["plans"]] == [1, 2, 3, 38]

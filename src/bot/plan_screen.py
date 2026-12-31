@@ -7,16 +7,32 @@ so the plan screens build their strings here.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
 from src.bot.banner_card import Card, TableCard
+from src.core.utils.time import MSK
 from src.services.dedicated_ip import is_ultra_tag
 from src.services.payment_nudge import format_price_text
 
 MONTH_DAYS = 30
 YEAR_DAYS = 365
 DEDICATED_IP_CELL = "свой IP"
+MONTHS = (
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря",
+)
 
 
 def plural_ru(n: int, one: str, few: str, many: str) -> str:
@@ -42,6 +58,11 @@ def format_devices(n: int) -> str:
     if n is None or n < 0:
         return "без лимита устройств"
     return f"{n} {plural_ru(n, 'устройство', 'устройства', 'устройств')}"
+
+
+def format_date(moment: datetime) -> str:
+    day = moment.astimezone(MSK)
+    return f"{day.day} {MONTHS[day.month - 1]}"
 
 
 def format_period(days: int) -> str:
@@ -110,14 +131,17 @@ class PlanRow:
         devices = f"{self.devices} устр." if self.devices > 0 else "без лимита"
         if self.ultra:
             devices = DEDICATED_IP_CELL
-        return (self.title, traffic, devices, self.price_text())
+        return (self.title, traffic, devices, self.price_for_period())
+
+    def price_for_period(self) -> str:
+        price = self.price_text()
+        if price and self.days and self.days != MONTH_DAYS:
+            return f"{price} {period_phrase(self.days)}"
+        return price
 
     def button(self) -> str:
-        price = self.price_text()
-        if not price:
-            return self.title
-        period = f" {period_phrase(self.days)}" if self.days and self.days != MONTH_DAYS else ""
-        return f"{self.title} · {price}{period}"
+        price = self.price_for_period()
+        return f"{self.title} · {price}" if price else self.title
 
 
 def discount_note(percents: list[int]) -> str:
@@ -129,7 +153,7 @@ def discount_note(percents: list[int]) -> str:
 
 def plans_card(rows: list[PlanRow]) -> TableCard:
     note = discount_note([row.discount_percent for row in rows])
-    return TableCard(tuple(row.cells() for row in rows), note)
+    return TableCard(tuple(row.cells() for row in rows), note if rows else "Тарифы")
 
 
 @dataclass

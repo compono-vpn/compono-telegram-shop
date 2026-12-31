@@ -393,7 +393,7 @@ tg_proxy = Window(
     SwitchTo(
         text=I18nFormat("btn-back"),
         id="back",
-        state=MainMenu.MAIN,
+        state=MainMenu.INFO,
     ),
     IgnoreUpdate(),
     state=MainMenu.TG_PROXY,

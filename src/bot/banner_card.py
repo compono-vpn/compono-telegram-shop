@@ -83,6 +83,10 @@ def _write(  # noqa: PLR0913
     right: bool = False,
 ) -> None:
     font = _fit(text, name, size, width, tracking)
+    if any(not char.isspace() and font.getmask(char).getbbox() is None for char in text):
+        raise ValueError(f"The banner font cannot write '{text}'")
+    while len(text) > 2 and _advances(text, font, tracking * font.size)[-1] > width:
+        text = f"{text[:-2].rstrip()}…"
     advances = _advances(text, font, tracking * font.size)
     start = x - advances[-1] if right else x
     for char, advance in zip(text, advances):

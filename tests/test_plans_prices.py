@@ -76,6 +76,8 @@ async def _screen(billing):
         user=make_user(),
         i18n=_i18n(),
         billing=billing,
+        experiment_service=None,
+        channel_incentive_service=AsyncMock(),
     )
 
 
@@ -101,6 +103,30 @@ async def test_plan_list_without_discount_stars_mode():
         "Про · 239 ★",
         "Макс · 399 ★",
     ]
+
+
+async def test_a_plan_without_a_month_names_its_period():
+    data = await _screen(_billing([_plan(3, "Макс", 1024, 20, (365,))], {(3, 365): ("9", "9")}))
+
+    assert data["card"].rows[0][-1] == "9 ★ на год"
+    assert data["plans"][0]["label"] == "Макс · 9 ★ на год"
+
+
+async def test_the_plan_list_asks_for_the_channel_price():
+    billing = _billing(THREE[:1], {(1, 30): ("119", "83")})
+    channel = AsyncMock()
+    channel.discount_context.return_value = {"percent": 30}
+
+    await plans_getter(
+        dialog_manager=make_dialog_manager(),
+        user=make_user(),
+        i18n=_i18n(),
+        billing=billing,
+        experiment_service=None,
+        channel_incentive_service=channel,
+    )
+
+    assert billing.calculate_price.await_args.kwargs["channel_discount"] == {"percent": 30}
 
 
 @pytest.mark.rubles

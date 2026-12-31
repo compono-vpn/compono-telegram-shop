@@ -527,7 +527,12 @@ class TestProxyPlanTypeParsing:
         i18n.get.side_effect = lambda key, **kw: key
 
         result = await unwrap_inject(plans_getter)(
-            dialog_manager=make_dialog_manager(), user=make_user(), i18n=i18n, billing=billing
+            dialog_manager=make_dialog_manager(),
+            user=make_user(),
+            i18n=i18n,
+            billing=billing,
+            experiment_service=None,
+            channel_incentive_service=AsyncMock(),
         )
 
         assert len(result["plans"]) == 2

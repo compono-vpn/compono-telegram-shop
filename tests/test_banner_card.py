@@ -63,6 +63,18 @@ def test_the_three_lines_never_touch(big):
     assert sum(now and not before for before, now in zip([False, *inked], inked)) == 3
 
 
+def test_a_very_long_name_is_cut_before_the_next_column():
+    row = ("Очень длинное название тарифа " * 3, "", "", "")
+    drawn = Image.open(render_card(TableCard((row,)))).convert("L")
+
+    assert min(drawn.crop((380, 250, 1280, 800)).getdata()) > 150
+
+
+def test_a_character_the_font_lacks_is_never_dropped_silently():
+    with pytest.raises(ValueError):
+        render_card(Card("Family Café 🎉", "119 ₽"))
+
+
 async def test_the_picture_replaces_the_text():
     manager = _manager()
 

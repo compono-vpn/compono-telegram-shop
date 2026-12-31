@@ -1,6 +1,6 @@
 import asyncio
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any, Optional, cast
 from urllib.parse import urlparse
 
 from aiogram_dialog import DialogManager
@@ -118,7 +118,12 @@ def _month_duration_days(plan: PlanDto) -> int | None:
 
 
 async def _plan_row(
-    billing: BillingClient, telegram_id: int, plan: PlanDto, currency: str
+    billing: BillingClient,
+    telegram_id: int,
+    plan: PlanDto,
+    currency: str,
+    experiment: Optional[dict[str, Any]] = None,
+    channel_discount: Any = None,
 ) -> PlanRow:
     days = _month_duration_days(plan)
     row = PlanRow(
@@ -135,7 +140,12 @@ async def _plan_row(
         return row
     try:
         details = await billing.calculate_price(
-            telegram_id=telegram_id, plan_id=plan.id, duration_days=days, currency=currency
+            telegram_id=telegram_id,
+            plan_id=plan.id,
+            duration_days=days,
+            currency=currency,
+            experiment=experiment,
+            channel_discount=channel_discount,
         )
         pricing = billing_price_details_to_dto(details)
         row.price = Decimal(str(pricing.final_amount))
@@ -151,13 +161,34 @@ async def plans_getter(
     user: UserDto,
     i18n: FromDishka[TranslatorRunner],
     billing: FromDishka[BillingClient],
+    experiment_service: FromDishka[ExperimentService],
+    channel_incentive_service: FromDishka[ChannelIncentiveService],
     **kwargs: Any,
 ) -> dict[str, Any]:
     billing_plans = await billing.get_available_plans(user.telegram_id)
     plans = [billing_plan_to_dto(bp) for bp in billing_plans]
     currency = await display_currency(billing)
 
-    rows = [await _plan_row(billing, user.telegram_id, plan, currency) for plan in plans]
+    channel_discount = await channel_incentive_service.discount_context(user)
+    rows = []
+    for plan in plans:
+        context = build_checkout_context(
+            experiment_service,
+            user,
+            plan=plan,
+            duration_days=_month_duration_days(plan),
+            purchase_type=dialog_manager.dialog_data.get("purchase_type"),
+        )
+        rows.append(
+            await _plan_row(
+                billing,
+                user.telegram_id,
+                plan,
+                currency,
+                context.billing_experiment if context else None,
+                channel_discount,
+            )
+        )
     formatted_plans = [
         {
             "id": plan.id,
@@ -298,6 +329,7 @@ async def payment_method_getter(
         raise ValueError(f"Duration '{selected_duration}' not found in plan '{plan.name}'")
 
     payment_methods = []
+    main_currency = await display_currency(billing)
     purchase_type = dialog_manager.dialog_data.get("purchase_type")
     experiment_context = build_checkout_context(
         experiment_service,
@@ -335,6 +367,7 @@ async def payment_method_getter(
                 f"{price_text(pricing.final_amount, gateway.currency.value)}",
                 "price_text": price_text(pricing.final_amount, gateway.currency.value),
                 "discount_percent": int(pricing.discount_percent or 0),
+                "main": gateway.currency.value == main_currency,
             }
         )
 
@@ -366,9 +399,10 @@ def _choice_card(plan: PlanDto, days: int, methods: list[dict[str, Any]]) -> Car
     limits = f"{format_traffic(plan.traffic_limit)}, {format_devices(plan.device_limit)}"
     if not methods:
         return Card("", title, limits)
-    discount = methods[0]["discount_percent"]
+    method = next((m for m in methods if m["main"]), methods[0])
+    discount = method["discount_percent"]
     label = f"{title}, скидка {discount}%" if discount else title
-    return Card(label, methods[0]["price_text"], limits)
+    return Card(label, method["price_text"], limits)
 
 
 async def crypto_asset_getter(

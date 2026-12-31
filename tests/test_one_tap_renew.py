@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from aiogram_dialog import ShowMode, StartMode
 
 from src.bot.keyboards import get_price_notice_keyboard, get_server_notice_keyboard
@@ -110,12 +111,16 @@ def _start_setup(plans: list[BillingPlan], with_subscription: bool = True):
 
 
 class TestFromTheMenu:
-    async def _start(self, key, subscription=None, plans=None):
+    async def _start(self, key, subscription=None, plans=None, gateways=("SBP",)):
         dm, billing, ntf, exp, channel, redis_client = _start_setup(
             [_billing_plan(2)] if plans is None else plans
         )
         dm.middleware_data[USER_KEY] = make_user(subscription=subscription)
-        with patch.object(handlers, "_select_duration", AsyncMock()) as select:
+        self.ntf = ntf
+        with (
+            patch.object(handlers, "_select_duration", AsyncMock()) as select,
+            patch.object(handlers, "bot_gateways", lambda _: list(gateways)),
+        ):
             await unwrap_inject(on_subscription_start)(
                 {FROM_MENU_KEY: True, key: True}, dm, billing, exp, channel, ntf, redis_client
             )
@@ -128,11 +133,28 @@ class TestFromTheMenu:
         assert dm.dialog_data["purchase_type"] == PurchaseType.NEW
         assert dm.dialog_data["plandto"]["id"] == 2
 
-    async def test_an_offer_that_is_gone_opens_the_plans(self):
-        dm, select = await self._start(MONTH_OFFER_KEY, plans=[])
+    async def test_an_old_offer_button_never_sells_a_second_plan_as_a_first_one(self):
+        dm, select = await self._start(MONTH_OFFER_KEY, make_subscription())
 
         select.assert_not_awaited()
+        assert dm.dialog_data["purchase_type"] == PurchaseType.CHANGE
         dm.switch_to.assert_awaited_once_with(state=Subscription.PLANS)
+
+    @pytest.mark.parametrize("key", [MONTH_OFFER_KEY, SHOW_PLANS_KEY])
+    async def test_without_plans_the_customer_is_told(self, key):
+        dm, select = await self._start(key, plans=[])
+
+        select.assert_not_awaited()
+        dm.switch_to.assert_not_awaited()
+        payload = self.ntf.notify_user.await_args.kwargs["payload"]
+        assert payload.i18n_key == "ntf-subscription-plans-not-available"
+
+    async def test_without_payment_methods_the_customer_is_told(self):
+        dm, _ = await self._start(SHOW_PLANS_KEY, gateways=())
+
+        dm.switch_to.assert_not_awaited()
+        payload = self.ntf.notify_user.await_args.kwargs["payload"]
+        assert payload.i18n_key == "ntf-subscription-gateways-not-available"
 
     async def test_plans_sell_a_first_purchase_or_a_change(self):
         for subscription, expected in (
@@ -216,7 +238,8 @@ class TestOnSubscriptionStart:
         dm, billing, ntf, exp, channel, redis_client = _start_setup([_billing_plan(2)])
         raw_fn = unwrap_inject(on_subscription_start)
 
-        await raw_fn({SHOW_PLANS_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
+        with patch.object(handlers, "bot_gateways", lambda _: ["SBP"]):
+            await raw_fn({SHOW_PLANS_KEY: True}, dm, billing, exp, channel, ntf, redis_client)
 
         dm.switch_to.assert_awaited_once_with(state=Subscription.PLANS)
         assert dm.dialog_data["purchase_type"] == PurchaseType.CHANGE
