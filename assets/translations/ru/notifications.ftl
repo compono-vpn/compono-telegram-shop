@@ -50,28 +50,6 @@ ntf-event-error-webhook =
     { $error }
     </blockquote>
 
-ntf-event-bot-startup =
-    #EventBotStarted
-
-    <b>🔅 Событие: Бот запущен!</b>
-
-    <blockquote>
-    • <b>Режим доступа</b>: { access-mode }
-    • <b>Покупки</b>: { $purchases_allowed ->
-    [0] запрещены
-    *[1] разрешены
-    }.
-    • <b>Регистрация</b>: { $registration_allowed ->
-    [0] запрещена
-    *[1] разрешена
-    }.
-    </blockquote>
-
-ntf-event-bot-shutdown =
-    #EventBotShutdown
-
-    <b>🔅 Событие: Бот остановлен!</b>
-
 ntf-event-new-user =
     #EventNewUser
 

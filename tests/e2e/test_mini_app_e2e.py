@@ -219,3 +219,12 @@ async def test_admins_only_mode_keeps_customers_out() -> None:
         assert [int(b["data"]["chat_id"]) for b in buttons] == [DEV_ID]
     finally:
         await shop.stop()
+
+
+async def test_a_start_does_not_message_the_owner(shop: ShopE2E) -> None:
+    texts = [
+        str(sent["data"].get("text"))
+        for sent in shop.tg.calls_of("sendMessage")
+        if int(sent["data"]["chat_id"]) == DEV_ID
+    ]
+    assert not [text for text in texts if "#EventBot" in text]
