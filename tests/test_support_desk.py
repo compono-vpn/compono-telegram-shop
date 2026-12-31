@@ -135,6 +135,34 @@ async def test_a_payment_never_goes_to_support():
     assert not await SupportChat()(_payment(), **data(FakeRedis(**{KEY: "{}"})))
 
 
+@pytest.mark.parametrize(
+    ("text", "chat", "on", "state", "shown"),
+    [
+        ("не работает", False, True, None, True),
+        ("не работает", True, True, None, False),
+        ("не работает", False, False, None, False),
+        ("/start", False, True, None, False),
+        ("PROMO", False, True, Subscription.PROMOCODE, False),
+    ],
+)
+async def test_which_messages_only_open_support(text, chat, on, state, shown):
+    payload = data(FakeRedis(**({KEY: "{}"} if chat else {})), desk_config(on), state)
+    result = await SupportChat(is_open=False)(_message(text=text), **payload)
+    assert result == ({SUPPORT_CHAT_KEY: {}} if shown else False)
+
+
+async def test_a_message_without_a_chat_opens_support():
+    redis_client, manager = FakeRedis(), AsyncMock()
+    await unwrap_inject(router.on_message_without_chat)(
+        message=_message(text="не работает"),
+        user=make_user(telegram_id=UID),
+        dialog_manager=manager,
+        redis_client=redis_client,
+    )
+    assert manager.start.await_args.kwargs["state"] == Help.PERSON
+    assert json.loads(redis_client.values[KEY])["topic"] == "general"
+
+
 async def test_an_album_to_support_is_not_throttled():
     handler = AsyncMock(return_value="handled")
     payload = data(FakeRedis(**{KEY: "{}"}))

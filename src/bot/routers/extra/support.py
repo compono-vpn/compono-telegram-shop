@@ -62,6 +62,11 @@ def expects_text(data: dict[str, Any]) -> bool:
 
 
 class SupportChat(BaseFilter):
+    """Takes messages of an open support chat, or with is_open=False those with no chat yet."""
+
+    def __init__(self, is_open: bool = True) -> None:
+        self.is_open = is_open
+
     async def __call__(self, message: Message, **data: Any) -> Union[bool, dict[str, Any]]:
         if not message.from_user or message.successful_payment:
             return False
@@ -72,7 +77,7 @@ class SupportChat(BaseFilter):
         if not config.support_desk_enabled:
             return False
         chat = await current_chat(await container.get(Redis), message.from_user.id)
-        return False if chat is None else {SUPPORT_CHAT_KEY: chat}
+        return {SUPPORT_CHAT_KEY: chat or {}} if (chat is not None) == self.is_open else False
 
 
 async def show_support(dialog_manager: DialogManager) -> None:
@@ -225,3 +230,16 @@ async def on_support_message(
         await message.react([ReactionTypeEmoji(emoji="👌")])
     except TelegramAPIError as exception:
         logger.debug(f"{log(user)} Could not react to a support message: {exception}")
+
+
+@inject
+@router.message(SupportChat(is_open=False), F.text | F.photo | F.document)
+async def on_message_without_chat(
+    message: Message,
+    user: UserDto,
+    dialog_manager: DialogManager,
+    redis_client: FromDishka[Redis],
+) -> None:
+    logger.info(f"{log(user)} Wrote to the bot without opening support")
+    await open_chat(redis_client, user, SupportTopic.GENERAL)
+    await show_support(dialog_manager)

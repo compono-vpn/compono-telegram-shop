@@ -34,9 +34,7 @@ def picture(uid: int, file_id: str) -> dict[str, Any]:
 
 
 async def test_support_in_the_bot():
-    shop = ShopE2E(
-        extra_env={"APP_SUPPORT_DESK_ENABLED": "true", "APP_HELP_MENU_ENABLED": "true"}
-    )
+    shop = ShopE2E(extra_env={"APP_SUPPORT_DESK_ENABLED": "true", "APP_HELP_MENU_ENABLED": "true"})
     shop.tg.files = {"one": b"111", "two": b"222"}
     shop.billing.add_user(DEV_ID, "Owner", role="DEV")
     for uid in (UID, OTHER):
@@ -50,12 +48,11 @@ async def test_support_in_the_bot():
     try:
         await shop.start()
 
-        start = await send(shop, UID, _text_update(UID, "/start"), "ru", "Поддержка")
-        await shop.send_update(_text_update(UID, "просто текст"))
-        await asyncio.sleep(1)
+        await send(shop, UID, _text_update(UID, "/start"), "ru", "Поддержка")
+        person = await send(shop, UID, _text_update(UID, "просто текст"), "ru", "Назад")
         assert not got
 
-        menu = await tap(shop, UID, start, "Поддержка", "ru", "Оплата прошла")
+        menu = await tap(shop, UID, person, "Назад", "ru", "Оплата прошла")
         topic = await tap(shop, UID, menu, "Оплата прошла", "ru", "Написать человеку")
         await tap(shop, UID, topic, "Написать человеку", "ru", "Назад")
         deleted = len(shop.tg.calls_of("deleteMessage"))
