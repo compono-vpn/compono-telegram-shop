@@ -153,7 +153,6 @@ function Plans(props: {
       {props.current && !plans.some((p) => p.id === props.current) && (
         <p className="mt-3 text-[15px]">{w("plan_gone")}</p>
       )}
-      {plan.change_note && <Note text={plan.change_note} />}
       <Heading>{w("period")}</Heading>
       <Options
         label={w("period")}

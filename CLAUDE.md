@@ -58,6 +58,10 @@ art in `src/bot/banner_art/`, one PNG per content in the temp directory. The art
 With `BOT_USE_BANNERS=false`, or when drawing fails, `CardText` sends the same words as text. One blue button per
 screen, for the next step; the others keep the default style.
 
+What a change of plan does to the paid days comes from billing (`plan-terms`), never from the bot: `src/bot/plan_terms.py`
+turns the answer into the note on the payment screen, the text after paying and the end date on the first screen when
+another plan waits. Without an answer it says nothing rather than promise anything.
+
 `src/bot/screen_views.py` counts the way to payment: metric `bot_screen_views_total{screen,audience}` and the log line
 `Saw screen '<menu|plans|duration|payment_method|confirm>' as '<none|trial|trial_ended|paid|paid_ended>'`. The tap on
 the payment link itself is a URL button, so the bot never sees it.

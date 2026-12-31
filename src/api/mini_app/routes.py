@@ -27,6 +27,7 @@ from src.bot.plan_screen import (
     plan_title,
     price_text,
 )
+from src.bot.plan_terms import change_note, waiting_plan
 from src.bot.proxy_view import free_url, load_proxy_view, primary_desktop_url, primary_phone_url
 from src.bot.routers.menu.handlers import _record_trial_activation
 from src.bot.routers.subscription.checkout_experiments import build_checkout_context
@@ -34,7 +35,7 @@ from src.bot.routers.subscription.month_offer import MonthOffer, month_offer
 from src.bot.screen_views import saw_screen
 from src.core.config import AppConfig
 from src.core.constants import API_V1
-from src.core.enums import PurchaseType, SubscriptionStatus, SupportTopic
+from src.core.enums import SubscriptionStatus, SupportTopic
 from src.core.i18n.texts import choose_language, speaking, t
 from src.core.utils.formatters import format_user_log as log
 from src.infrastructure.billing import BillingClient, billing_price_details_to_dto
@@ -93,13 +94,6 @@ def _card(card: Card) -> dict[str, str]:
 def _coin() -> str:
     asset = offered_crypto_assets()[0]
     return t("coin-network", coin=asset.token, network=asset.chain.capitalize())
-
-
-def _change_note(user: UserDto, plan: PlanDto) -> str:
-    if purchase_type_for(user, plan.id) != PurchaseType.CHANGE:
-        return ""
-    current = user.current_subscription
-    return t("change-note-endless" if current and current.is_unlimited else "change-note")
 
 
 def _connect_label(connection: Connection) -> str:
@@ -223,7 +217,9 @@ async def me(
     if active:
         connection = await load_connection(user, remnawave_service, billing)
     if subscription:
-        card = subscription_card(subscription, offer, connection.used)
+        waiting = await waiting_plan(billing, user)
+        until = waiting[0].ends_at if waiting else None
+        card = subscription_card(subscription, offer, connection.used, until)
     else:
         card = trial_card(trial) if trial else offer_card(offer)
 
@@ -302,7 +298,6 @@ async def plans(
             "id": plan.id,
             "title": plan_title(plan.name),
             "limits": format_limits(plan, own_ip=is_ultra_tag(getattr(plan, "tag", None))),
-            "change_note": _change_note(user, plan),
             "durations": [priced for priced in durations if priced],
         }
 
@@ -350,7 +345,9 @@ async def methods(
     saw_screen(user, "app_payment_method")
     return {
         "title": plan_for_period(plan.name, choice.days),
-        "change_note": _change_note(user, plan),
+        "change_note": await change_note(
+            billing, user, purchase_type_for(user, plan.id), plan.id, choice.days
+        ),
         "methods": rows,
     }
 

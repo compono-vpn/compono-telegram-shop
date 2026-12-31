@@ -159,12 +159,9 @@ msg-subscription-confirm =
     <i>Send the exact amount shown on the payment page, on the same network. The payment page closes one hour after it is created.</i>
     }
 
-    { $purchase_type ->
-    [CHANGE] { $endless ->
-        [1] ⚠️ { change-note-endless }
-        *[0] ⚠️ { change-note }
-        }
-    *[OTHER] { empty }
+    { $change_note ->
+    [0] { empty }
+    *[HAS] ⚠️ { $change_note }
     }
 
     { $show_ruble_note ->
@@ -179,7 +176,10 @@ msg-subscription-success =
     [CHANGE] { msg-subscription-change-success }
     *[OTHER] { $purchase_type }
     }
-msg-subscription-change-success = Done, you are now on the “{ $plan_name }” plan.
+msg-subscription-change-success = { $waiting_note ->
+    [0] Done, you are now on the “{ $plan_name }” plan.
+    *[HAS] { $waiting_note }
+    }
 msg-proxy-confirm =
     <b>⭐ Pro proxy for 30 days</b>
     { $stars_only ->

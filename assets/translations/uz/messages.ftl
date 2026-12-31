@@ -153,12 +153,9 @@ msg-subscription-confirm =
     <i>Toʻlov sahifasida koʻrsatilgan summaning aynan oʻzini oʻsha tarmoqda yuboring. Toʻlov sahifasi yaratilganidan bir soat oʻtib yopiladi.</i>
     }
 
-    { $purchase_type ->
-    [CHANGE] { $endless ->
-        [1] ⚠️ { change-note-endless }
-        *[0] ⚠️ { change-note }
-        }
-    *[OTHER] { empty }
+    { $change_note ->
+    [0] { empty }
+    *[HAS] ⚠️ { $change_note }
     }
 
     { $show_ruble_note ->
@@ -173,7 +170,10 @@ msg-subscription-success =
     [CHANGE] { msg-subscription-change-success }
     *[OTHER] { $purchase_type }
     }
-msg-subscription-change-success = Tayyor, endi tarifingiz «{ $plan_name }».
+msg-subscription-change-success = { $waiting_note ->
+    [0] Tayyor, endi tarifingiz «{ $plan_name }».
+    *[HAS] { $waiting_note }
+    }
 msg-proxy-confirm =
     <b>⭐ 30 kunlik Pro proksi</b>
     { $stars_only ->

@@ -26,7 +26,6 @@ export type Plan = {
   id: number
   title: string
   limits: string
-  change_note: string
   durations: Duration[]
 }
 export type Method = {

@@ -94,4 +94,7 @@ btn-app-buy = Sotib olish
 coin-network = { $coin }, { $network } tarmogʻi
 change-note = Yangi tarif toʻlovdan keyin darhol yoqiladi. Qolgan kunlar saqlanadi.
 change-note-endless = Yangi tarif toʻlovdan keyin darhol yoqiladi va muddatsiz tarifingiz oʻrnini egallaydi.
+date-with-year = { $year }-yil { $date }
+change-note-now = { $plan } toʻlovdan keyin darhol yoqiladi va { $until }gacha ishlaydi. { $old } tarifining qolgan kunlarini tariflar narxiga qarab qayta hisoblaymiz.
+change-note-later = { $plan } toʻlanganidek { $until }gacha ishlaydi. Keyin { $next } yoqiladi va { $end }gacha ishlaydi.
 card-language = Til | Oʻzbekcha |

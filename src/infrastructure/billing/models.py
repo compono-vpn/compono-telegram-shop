@@ -9,7 +9,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # --- Plans ---
 
@@ -38,6 +38,25 @@ class BillingServerGraceEnding(BaseModel):
     telegram_id: int
     plan_id: int
     ends_at: datetime
+
+
+class BillingPlanTerm(BaseModel):
+    plan_id: int
+    plan_name: str
+    ends_at: datetime
+
+
+class BillingPlanTerms(BaseModel):
+    """The customer's plans in the order they run, now and after paying for another one."""
+
+    by_price: bool = False
+    now: list[BillingPlanTerm] = []
+    after: list[BillingPlanTerm] = []
+
+    @field_validator("now", "after", mode="before")
+    @classmethod
+    def _null_is_empty(cls, value: Any) -> Any:
+        return value or []
 
 
 class BillingUpcomingPrice(BaseModel):

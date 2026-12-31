@@ -980,12 +980,9 @@ msg-subscription-confirm =
     <i>Отправьте ровно ту сумму, что указана на странице оплаты, и в той же сети. Страница оплаты закрывается через час после создания.</i>
     }
 
-    { $purchase_type ->
-    [CHANGE] { $endless ->
-        [1] ⚠️ { change-note-endless }
-        *[0] ⚠️ { change-note }
-        }
-    *[OTHER] { empty }
+    { $change_note ->
+    [0] { empty }
+    *[HAS] ⚠️ { $change_note }
     }
 
     { $show_ruble_note ->
@@ -1003,7 +1000,10 @@ msg-subscription-success =
     *[OTHER] { $purchase_type }
     }
 
-msg-subscription-change-success = Готово, теперь у вас тариф «{ $plan_name }».
+msg-subscription-change-success = { $waiting_note ->
+    [0] Готово, теперь у вас тариф «{ $plan_name }».
+    *[HAS] { $waiting_note }
+    }
 
 msg-proxy-confirm =
     <b>⭐ Pro-прокси на 30 дней</b>

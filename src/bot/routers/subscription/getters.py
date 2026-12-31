@@ -23,6 +23,7 @@ from src.bot.plan_screen import (
     price_text,
     saving_percent,
 )
+from src.bot.plan_terms import change_note, waiting_note, waiting_plan
 from src.bot.proxy_view import (
     PROXY_DURATION_DAYS,
     await_entitlement,
@@ -461,8 +462,10 @@ async def confirm_getter(
     title = plan_for_period(plan.name, duration.days)
     discount = int(pricing.discount_percent or 0)
     how = i18n.get("payment-by", gateway_type=payment_gateway.type)
+    note = ""
     if user:
         saw_screen(user, "confirm")
+        note = await change_note(billing, user, purchase_type, plan.id, duration.days)
 
     return {
         "card": banner(
@@ -473,9 +476,7 @@ async def confirm_getter(
         ),
         "price_text": price,
         "purchase_type": purchase_type,
-        "endless": int(
-            bool(user and user.current_subscription and user.current_subscription.is_unlimited)
-        ),
+        "change_note": note or 0,
         "plan": plan_label(plan.name),
         "description": plan.description or False,
         "type": plan.type,
@@ -582,8 +583,14 @@ async def success_payment_getter(
     else:
         raise ValueError(f"User '{user.telegram_id}' has no active subscription after purchase")
 
+    waiting = None
+    if purchase_type == PurchaseType.CHANGE:
+        user.current_subscription = subscription
+        waiting = await waiting_plan(billing, user)
+
     return {
         "purchase_type": purchase_type,
+        "waiting_note": waiting_note(waiting) or 0,
         "plan_name": plan_title(subscription.plan.name),
         "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
         "device_limit": i18n_format_device_limit(subscription.device_limit),

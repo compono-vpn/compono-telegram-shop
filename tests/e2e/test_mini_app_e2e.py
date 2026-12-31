@@ -116,15 +116,29 @@ async def test_without_traffic_the_app_offers_another_plan(shop: ShopE2E) -> Non
     assert me["buy"] == "Сменить тариф" and me["out_of_traffic"] and not me["connect_first"]
 
 
-async def test_plans_say_when_a_plan_replaces_the_current_one(shop: ShopE2E) -> None:
+async def test_plans_show_the_price_of_each_period(shop: ShopE2E) -> None:
     _, new = await call(shop, NEW, "GET", "plans")
-    _, paid = await call(shop, PAID, "GET", "plans")
 
     assert [d["price"] for d in new["plans"][0]["durations"]] == ["119 ₽", "319 ₽", "579 ₽", "999 ₽"]
     assert new["plans"][0]["durations"][3]["monthly"] == "83 ₽ в месяц"
-    assert not any(plan["change_note"] for plan in new["plans"])
-    assert [bool(plan["change_note"]) for plan in paid["plans"]] == [False, True, True]
-    assert "дни сохранятся" in paid["plans"][1]["change_note"]
+
+
+async def test_payment_says_what_a_change_does_to_the_paid_days(shop: ShopE2E) -> None:
+    async def note(uid: int, plan_id: int) -> str:
+        _, data = await call(shop, uid, "POST", "methods", {"plan_id": plan_id, "days": 30})
+        return data["change_note"]
+
+    assert await note(NEW, 2) == "" and await note(PAID, 1) == ""
+    assert "дни сохранятся" in await note(PAID, 2)
+
+    start = {"plan_id": 1, "plan_name": "⚡️ Старт", "ends_at": "2027-01-30T09:00:00Z"}
+    after = {"plan_id": 2, "plan_name": "🚀 Про", "ends_at": "2027-02-09T09:00:00Z"}
+    rule_off = shop.billing.plan_terms
+    shop.billing.plan_terms = {"by_price": True, "now": [start], "after": [after]}
+    try:
+        assert (await note(PAID, 2)).startswith("«Про» включится сразу после оплаты")
+    finally:
+        shop.billing.plan_terms = rule_off
 
 
 async def test_methods_keep_the_bot_order_with_crypto_last(shop: ShopE2E) -> None:

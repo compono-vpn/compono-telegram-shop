@@ -66,8 +66,12 @@ def offer_card(offer: Optional[MonthOffer], over: str = "") -> Card:
 
 
 def subscription_card(
-    subscription: BaseSubscriptionDto, offer: Optional[MonthOffer], connected: bool = True
+    subscription: BaseSubscriptionDto,
+    offer: Optional[MonthOffer],
+    connected: bool = True,
+    until: Optional[datetime] = None,
 ) -> Card:
+    """`until` is the end of the current plan when another paid plan starts after it."""
     status = subscription.get_status
     if status == SubscriptionStatus.DISABLED:
         return banner("disabled")
@@ -91,10 +95,11 @@ def subscription_card(
         return banner("paid-endless", plan=plan, limits=limits)
     if is_ending(subscription):
         return banner("paid-ending", time=time_left(subscription.expire_at))
+    until = until or subscription.expire_at
     return banner(
         "paid" if connected else "paid-unused",
         plan=plan,
-        date=format_date(subscription.expire_at),
-        time=time_left(subscription.expire_at),
+        date=format_date(until),
+        time=time_left(until),
         limits=limits,
     )

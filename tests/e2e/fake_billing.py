@@ -30,6 +30,7 @@ def _now() -> str:
 
 class FakeBilling:
     def __init__(self) -> None:
+        self.plan_terms: dict[str, Any] = {"by_price": False, "now": [], "after": []}
         self.users: dict[int, dict[str, Any]] = {}
         self.transactions: dict[str, dict[str, Any]] = {}
         self.subscriptions: dict[int, dict[str, Any]] = {}
@@ -298,6 +299,8 @@ class FakeBilling:
                 if isinstance(body, dict) and body.get("language"):
                     self.users[tid]["Language"] = str(body["language"]).upper()
                 return web.json_response(self.users[tid])
+        if method == "GET" and re.fullmatch(r"/subscription/\d+/plan-terms", route):
+            return web.json_response(self.plan_terms)
         if method == "POST" and route == "/users" and isinstance(body, dict):
             # New bot user (UserService.create, then the middleware's sync call).
             tid = int(body["telegram_id"])
