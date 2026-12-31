@@ -40,14 +40,11 @@ async def _save_chat(redis_client: Redis, telegram_id: int, chat: str) -> None:
     await redis_client.delete(CancelSurveyAwaitingTextKey(telegram_id=telegram_id).pack())
 
 
-def new_chat(user: UserDto, topic: SupportTopic, check: str = "") -> dict[str, str]:
-    return {"topic": topic.value, "plan": plan_note(user), "check": check}
-
-
 async def open_chat(
     redis_client: Redis, user: UserDto, topic: SupportTopic, check: str = ""
 ) -> None:
-    await _save_chat(redis_client, user.telegram_id, json.dumps(new_chat(user, topic, check)))
+    chat = {"topic": topic.value, "plan": plan_note(user), "check": check}
+    await _save_chat(redis_client, user.telegram_id, json.dumps(chat))
 
 
 async def keep_chat(redis_client: Redis, telegram_id: int) -> None:

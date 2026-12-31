@@ -51,7 +51,7 @@ async def test_support_in_the_bot():
         await send(shop, UID, _text_update(UID, "/start"), "ru", "Поддержка")
         await shop.send_update(_text_update(THIRD, "просто текст"))
         await received(1)
-        assert got[0]["body"] == "просто текст" and got[0]["topic"] == "general"
+        assert got[0]["body"] == "просто текст" and got[0]["topic"] == ""
         assert got[0]["plan"].startswith("active, ")
         got.clear()
 

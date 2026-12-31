@@ -42,8 +42,8 @@ from src.services.support_desk import (
     current_chat,
     keep_chat,
     link_note,
-    new_chat,
     open_chat,
+    plan_note,
     support_link,
     topic_from_start_param,
 )
@@ -82,11 +82,9 @@ class SupportChat(BaseFilter):
         if not config.support_desk_enabled:
             return False
         chat = await current_chat(await container.get(Redis), message.from_user.id)
-        if chat is None:
-            if message.content_type not in FIRST_MESSAGE_TYPES:
-                return False
-            chat = new_chat(data[USER_KEY], SupportTopic.GENERAL)
-        return {SUPPORT_CHAT_KEY: chat}
+        if chat is None and message.content_type not in FIRST_MESSAGE_TYPES:
+            return False
+        return {SUPPORT_CHAT_KEY: chat or {}}
 
 
 async def show_support(dialog_manager: DialogManager) -> None:
@@ -208,7 +206,7 @@ async def on_support_message(
             "username": user.username or "",
             "language": str(user.language),
             "topic": support_chat.get("topic", ""),
-            "plan": support_chat.get("plan", ""),
+            "plan": support_chat.get("plan") or plan_note(user),
             "check": support_chat.get("check", ""),
             "body": body,
             "dedup_key": str(message.message_id),

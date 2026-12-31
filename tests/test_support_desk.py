@@ -152,10 +152,7 @@ DICE = Dice(emoji="🎲", value=1)
 async def test_a_message_without_a_chat_goes_to_support(extra, on, state, taken):
     payload = data(FakeRedis(), desk_config(on), state)
     result = await SupportChat()(_message(**extra), **payload)
-    assert bool(result) == taken
-    if taken:
-        assert result[SUPPORT_CHAT_KEY]["topic"] == "general"
-        assert result[SUPPORT_CHAT_KEY]["plan"]
+    assert result == ({SUPPORT_CHAT_KEY: {}} if taken else False)
 
 
 @pytest.mark.parametrize("saved", [{KEY: "{}"}, {}])
@@ -218,6 +215,7 @@ async def test_the_first_message_carries_the_check_and_is_confirmed():
 async def test_later_messages_get_a_quiet_mark():
     billing, answers, _ = await write({}, waiting=True)
     assert billing.send_support_message.await_args.kwargs["topic"] == ""
+    assert billing.send_support_message.await_args.kwargs["plan"]
     answers.answer.assert_not_awaited()
     answers.react.assert_awaited_once()
 
