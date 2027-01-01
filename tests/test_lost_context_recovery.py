@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
+from itertools import count
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -164,7 +165,11 @@ class Harness:
 
 
 @pytest.fixture
-async def harness():
+async def harness(monkeypatch):
+    # aiogram-dialog builds the id from the second and a number up to 99: two menus opened in the
+    # same second shared it in one run of a hundred.
+    ids = count(1)
+    monkeypatch.setattr("aiogram_dialog.api.entities.stack.new_int_id", lambda: next(ids))
     h = Harness()
     yield h
     await h.close()
