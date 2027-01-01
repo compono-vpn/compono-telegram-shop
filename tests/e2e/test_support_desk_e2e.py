@@ -68,6 +68,7 @@ async def test_support_in_the_bot():
         assert await shop.wait_for(
             lambda: any(
                 "Сообщение получено" in str(c["data"].get("text"))
+                and "remove_keyboard" in str(c["data"].get("reply_markup"))
                 for c in shop.tg.calls_of("sendMessage", since)
             )
         )

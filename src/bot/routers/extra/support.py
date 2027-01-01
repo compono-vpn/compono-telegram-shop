@@ -13,6 +13,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     Message,
     ReactionTypeEmoji,
+    ReplyKeyboardRemove,
 )
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from aiogram_dialog.api.internal import CONTEXT_KEY
@@ -38,12 +39,14 @@ from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.client import BillingClientError
 from src.models.dto import UserDto
 from src.services.support_desk import (
+    claim_keyboard_removal,
     continue_chat,
     current_chat,
     keep_chat,
     link_note,
     open_chat,
     plan_note,
+    release_keyboard_removal,
     support_link,
     topic_from_start_param,
 )
@@ -230,8 +233,14 @@ async def on_support_message(
     SUPPORT_MESSAGES_TOTAL.labels(result="received").inc()
     logger.info(f"{log(user)} Wrote to support")
     await continue_chat(redis_client, user.telegram_id)
-    if not waiting:
-        await message.answer(t("help-support-received"))
+    claimed = await claim_keyboard_removal(redis_client, user.telegram_id)
+    if claimed or not waiting:
+        try:
+            await message.answer(t("help-support-received"), reply_markup=ReplyKeyboardRemove())
+        except TelegramAPIError:
+            if claimed:
+                await release_keyboard_removal(redis_client, user.telegram_id)
+            raise
         return
     try:
         await message.react([ReactionTypeEmoji(emoji="👌")])

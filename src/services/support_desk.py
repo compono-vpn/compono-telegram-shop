@@ -14,7 +14,12 @@ from src.core.constants import SUPPORT_REPLY, T_ME
 from src.core.enums import SupportTopic
 from src.core.i18n.texts import speaking, t
 from src.core.metrics import SUPPORT_MESSAGES_TOTAL
-from src.core.storage.keys import CancelSurveyAwaitingTextKey, SupportChatKey, SupportReplyKey
+from src.core.storage.keys import (
+    CancelSurveyAwaitingTextKey,
+    OldKeyboardRemovedKey,
+    SupportChatKey,
+    SupportReplyKey,
+)
 from src.core.utils.formatters import format_username_to_url
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.client import BillingClientError
@@ -23,6 +28,7 @@ from src.services.help_checks import plan_state, plan_until
 from src.services.ops_notify import post_ops_event
 
 CHAT_TTL = 7 * 24 * 60 * 60
+KEYBOARD_TTL = 180 * 24 * 60 * 60
 START_PARAM = "support"
 REPORT_PAUSES = (1, 2, 4)
 
@@ -54,6 +60,15 @@ async def keep_chat(redis_client: Redis, telegram_id: int) -> None:
 
 async def continue_chat(redis_client: Redis, telegram_id: int) -> None:
     await _save_chat(redis_client, telegram_id, "{}")
+
+
+async def claim_keyboard_removal(redis_client: Redis, telegram_id: int) -> bool:
+    key = OldKeyboardRemovedKey(telegram_id=telegram_id).pack()
+    return bool(await redis_client.set(key, "1", ex=KEYBOARD_TTL, nx=True))
+
+
+async def release_keyboard_removal(redis_client: Redis, telegram_id: int) -> None:
+    await redis_client.delete(OldKeyboardRemovedKey(telegram_id=telegram_id).pack())
 
 
 async def current_chat(redis_client: Redis, telegram_id: int) -> Optional[dict[str, str]]:

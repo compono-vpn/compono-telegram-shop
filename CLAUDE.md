@@ -178,6 +178,8 @@ https://ops.bdtfs.com/compono/support/. Off: every «Написать челов
 - While the key exists, text, pictures and PDFs (up to 5 MB) go to billing `POST /support/messages`
   (`src/bot/routers/extra/support.py`). Commands, payments and screens that wait for typed text (promo code, admin
   search) are left alone. A new screen that reads typed text must be added to `expects_text`.
+- Old bot versions left a reply keyboard in some chats. The confirmation of a message removes it. A customer who never got
+  the removal (`old_keyboard_removed:<telegram_id>`) gets the confirmation even when the ticket already waits for an answer.
 - Billing owns the tickets and sends two messages through the notify topic: `support_ticket` (tells the owner, unless
   `BOT_ADMIN_NOTIFICATIONS=false`) and `support_reply` (the answer, sent once per message id; the result goes back to
   billing so ops shows when a customer blocked the bot).

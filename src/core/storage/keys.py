@@ -68,6 +68,10 @@ class SupportChatKey(StorageKey, prefix="support_chat"):
     telegram_id: int
 
 
+class OldKeyboardRemovedKey(StorageKey, prefix="old_keyboard_removed"):
+    telegram_id: int
+
+
 class SupportReplyKey(StorageKey, prefix="support_reply"):
     message_id: int
 

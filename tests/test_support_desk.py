@@ -1,3 +1,4 @@
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import aiohttp
 import pytest
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramNetworkError
-from aiogram.types import Dice, Document, PhotoSize, Voice
+from aiogram.types import Dice, Document, PhotoSize, ReplyKeyboardRemove, Voice
 
 from src.bot.middlewares.garbage import GarbageMiddleware
 from src.bot.routers.extra import support as router
@@ -15,7 +16,11 @@ from src.bot.states import DashboardUsers, Help, MainMenu, Subscription
 from src.core.config import AppConfig
 from src.core.constants import CONTAINER_KEY, SUPPORT_CHAT_KEY, SUPPORT_REPLY, USER_KEY
 from src.core.enums import Locale, SupportTopic
-from src.core.storage.keys import CancelSurveyAwaitingTextKey, SupportChatKey
+from src.core.storage.keys import (
+    CancelSurveyAwaitingTextKey,
+    OldKeyboardRemovedKey,
+    SupportChatKey,
+)
 from src.infrastructure.billing.client import BillingClientError
 from src.infrastructure.kafka.consumer import UserNotificationConsumer
 from src.services import support_desk
@@ -24,6 +29,7 @@ from tests.test_payment_message_gates import _message, _payment, _throttled
 
 UID = 555001
 KEY = SupportChatKey(telegram_id=UID).pack()
+KEYBOARD = OldKeyboardRemovedKey(telegram_id=UID).pack()
 SURVEY = CancelSurveyAwaitingTextKey(telegram_id=UID).pack()
 EVENTS = Path(__file__).parents[1] / "contracts/shop-billing/v1/kafka"
 REPLY = {"ticket_id": 7, "message_id": 31, "body": "Готово <b>"}
@@ -37,9 +43,12 @@ class FakeRedis:
         value = self.values.get(key)
         return value.encode() if value is not None else None
 
-    async def set(self, key, value, ex=None):
+    async def set(self, key, value, ex=None, nx=False):
         assert ex
+        if nx and key in self.values:
+            return None
         self.values[key] = value
+        return True
 
     async def delete(self, key):
         self.values.pop(key, None)
@@ -172,8 +181,19 @@ async def test_a_message_to_support_stays_in_the_chat(chat):
     message.delete.assert_not_awaited()
 
 
-async def write(chat, *, waiting=False, error=None, message=None, download_error=None):
-    redis_client = FakeRedis(**{KEY: json.dumps(chat)})
+async def write(
+    chat,
+    *,
+    waiting=False,
+    error=None,
+    message=None,
+    download_error=None,
+    keyboard=False,
+    redis_client=None,
+    answer=None,
+):
+    saved = {} if keyboard else {KEYBOARD: "1"}
+    redis_client = redis_client or FakeRedis(**{KEY: json.dumps(chat)}, **saved)
     billing = AsyncMock()
     billing.send_support_message.return_value = waiting
     billing.send_support_message.side_effect = error
@@ -186,7 +206,7 @@ async def write(chat, *, waiting=False, error=None, message=None, download_error
 
     bot.download.side_effect = download
     sent = message or _message(text="не работает")
-    answers = SimpleNamespace(answer=AsyncMock(), react=AsyncMock())
+    answers = SimpleNamespace(answer=answer or AsyncMock(), react=AsyncMock())
     shown = MagicMock(wraps=sent)
     for name in ("text", "caption", "photo", "document", "message_id"):
         setattr(shown, name, getattr(sent, name))
@@ -210,6 +230,37 @@ async def test_the_first_message_carries_the_check_and_is_confirmed():
     assert (sent["body"], sent["dedup_key"], sent["file"]) == ("не работает", "1", None)
     assert "Сообщение получено" in answers.answer.await_args.args[0]
     assert redis_client.values[KEY] == "{}"
+
+
+@pytest.mark.parametrize("waiting", [False, True])
+async def test_the_confirmation_takes_an_old_keyboard_away(waiting):
+    _, answers, redis_client = await write({}, waiting=waiting, keyboard=True)
+    assert isinstance(answers.answer.await_args.kwargs["reply_markup"], ReplyKeyboardRemove)
+    assert KEYBOARD in redis_client.values
+
+
+async def test_a_refusal_leaves_the_old_keyboard_for_later():
+    _, answers, redis_client = await write({}, error=BillingClientError(503, "x"), keyboard=True)
+    answers.answer.assert_awaited_once()
+    assert KEYBOARD not in redis_client.values
+
+
+async def test_an_album_gets_one_confirmation_while_the_ticket_waits():
+    redis_client = FakeRedis(**{KEY: "{}"})
+    answer = AsyncMock()
+    answer.side_effect = lambda *args, **kwargs: asyncio.sleep(0)
+    await asyncio.gather(
+        *(write({}, waiting=True, redis_client=redis_client, answer=answer) for _ in range(5))
+    )
+    answer.assert_awaited_once()
+
+
+async def test_an_unsent_confirmation_leaves_the_old_keyboard_for_later():
+    redis_client = FakeRedis(**{KEY: "{}"})
+    answer = AsyncMock(side_effect=TelegramForbiddenError(MagicMock(), "blocked"))
+    with pytest.raises(TelegramForbiddenError):
+        await write({}, redis_client=redis_client, answer=answer)
+    assert KEYBOARD not in redis_client.values
 
 
 async def test_later_messages_get_a_quiet_mark():
