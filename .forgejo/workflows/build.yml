@@ -41,7 +41,13 @@ jobs:
           uv run ruff check src/
           uv run ruff format --check src/
       - name: tests
-        run: uv run pytest tests/ -v
+        run: uv run pytest tests/ -v --junit-xml=/tmp/tests.xml
+
+      - name: name the failed tests on the commit
+        if: failure()
+        env:
+          TOKEN: ${{ github.token }}
+        run: python3 .forgejo/report_failed_tests.py /tmp/tests.xml
 
   mini-app:
     runs-on: docker
