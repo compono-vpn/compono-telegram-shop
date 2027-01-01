@@ -37,6 +37,7 @@ from src.core.utils.formatters import format_user_log as log
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.client import BillingClientError
 from src.models.dto import UserDto
+from src.services.config_request import asks_for_config
 from src.services.support_desk import (
     continue_chat,
     current_chat,
@@ -71,6 +72,21 @@ def expects_text(data: dict[str, Any]) -> bool:
     return state == Subscription.PROMOCODE or any(state in group for group in TEXT_INPUT_GROUPS)
 
 
+def wants_connection(message: Message, data: dict[str, Any]) -> bool:
+    subscription = data[USER_KEY].current_subscription
+    return bool(
+        subscription
+        and subscription.is_active
+        and subscription.url
+        and asks_for_config(message.text or "")
+    )
+
+
+class ConfigRequest(BaseFilter):
+    async def __call__(self, message: Message, **data: Any) -> bool:
+        return not expects_text(data) and wants_connection(message, data)
+
+
 class SupportChat(BaseFilter):
     async def __call__(self, message: Message, **data: Any) -> Union[bool, dict[str, Any]]:
         if not message.from_user or message.successful_payment:
@@ -82,7 +98,9 @@ class SupportChat(BaseFilter):
         if not config.support_desk_enabled:
             return False
         chat = await current_chat(await container.get(Redis), message.from_user.id)
-        if chat is None and message.content_type not in FIRST_MESSAGE_TYPES:
+        if chat is None and (
+            message.content_type not in FIRST_MESSAGE_TYPES or wants_connection(message, data)
+        ):
             return False
         return {SUPPORT_CHAT_KEY: chat or {}}
 
@@ -237,3 +255,13 @@ async def on_support_message(
         await message.react([ReactionTypeEmoji(emoji="👌")])
     except TelegramAPIError as exception:
         logger.debug(f"{log(user)} Could not react to a support message: {exception}")
+
+
+@router.message(ConfigRequest())
+async def on_config_request(message: Message, user: UserDto, dialog_manager: DialogManager) -> None:
+    logger.info(f"{log(user)} Asked for the config, opening the connection screen")
+    await dialog_manager.start(
+        state=MainMenu.CONNECT,
+        mode=StartMode.RESET_STACK,
+        show_mode=ShowMode.DELETE_AND_SEND,
+    )

@@ -49,6 +49,10 @@ async def test_support_in_the_bot():
         await shop.start()
 
         await send(shop, UID, _text_update(UID, "/start"), "ru", "Поддержка")
+        await send(shop, THIRD, _text_update(THIRD, "📄 Дай конфиг"), "ru", "Взять только ссылку")
+        assert not got
+        await asyncio.sleep(0.7)
+
         await shop.send_update(_text_update(THIRD, "просто текст"))
         await received(1)
         assert got[0]["body"] == "просто текст" and got[0]["topic"] == ""
@@ -72,12 +76,16 @@ async def test_support_in_the_bot():
             )
         )
 
+        await shop.send_update(_text_update(UID, "📄 Дай конфиг"))
+        await received(2)
+        assert got.pop()["body"] == "📄 Дай конфиг"
+
         await asyncio.gather(*(shop.send_update(picture(UID, name)) for name in ("one", "two")))
         await received(3)
         files = sorted(base64.b64decode(m["file"]["content"]) for m in got[1:3])
         assert files == [b"111", b"222"]
         assert got[1]["topic"] == ""
-        assert await shop.wait_for(lambda: len(shop.tg.calls_of("setMessageReaction")) == 2)
+        assert await shop.wait_for(lambda: len(shop.tg.calls_of("setMessageReaction")) == 3)
         assert len(shop.tg.calls_of("deleteMessage")) == deleted
 
         await send(shop, OTHER, _text_update(OTHER, "/start support-refund"), "ru", "Назад")

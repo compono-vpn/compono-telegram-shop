@@ -10,7 +10,7 @@ from aiogram.types import Dice, Document, PhotoSize, Voice
 
 from src.bot.middlewares.garbage import GarbageMiddleware
 from src.bot.routers.extra import support as router
-from src.bot.routers.extra.support import SupportChat
+from src.bot.routers.extra.support import ConfigRequest, SupportChat
 from src.bot.states import DashboardUsers, Help, MainMenu, Subscription
 from src.core.config import AppConfig
 from src.core.constants import CONTAINER_KEY, SUPPORT_CHAT_KEY, SUPPORT_REPLY, USER_KEY
@@ -19,6 +19,7 @@ from src.core.storage.keys import CancelSurveyAwaitingTextKey, SupportChatKey
 from src.infrastructure.billing.client import BillingClientError
 from src.infrastructure.kafka.consumer import UserNotificationConsumer
 from src.services import support_desk
+from src.services.config_request import asks_for_config
 from tests.conftest import make_config, make_subscription, make_user, unwrap_inject
 from tests.test_payment_message_gates import _message, _payment, _throttled
 
@@ -95,6 +96,63 @@ async def test_the_main_menu_search_belongs_to_the_team(privileged, taken):
     payload = data(FakeRedis(**{KEY: "{}"}), state=MainMenu.MAIN)
     payload[USER_KEY] = SimpleNamespace(is_privileged=privileged)
     assert bool(await SupportChat()(_message(text="777"), **payload)) == taken
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "📄 Дай конфиг",
+        "дайте, пожалуйста, ключ",
+        "Где мой конфиг?",
+        "нужна ссылка для подключения",
+        "Send me my VPN config please",
+        "Дай мені конфіг",
+        "Menga konfig kerak",
+        "Маған конфиг керек",
+    ],
+)
+def test_a_plain_request_for_the_config(text):
+    assert asks_for_config(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "📄",
+        "дай",
+        "дай ссылку",
+        "дай ссылку на оплату",
+        "конфиг не работает",
+        "нужен новый ключ",
+        "мой ключ украли",
+        "my config is broken",
+        "дай конфиг, вчера оплатил, а доступа нет",
+    ],
+)
+def test_anything_unclear_is_for_a_person(text):
+    assert not asks_for_config(text)
+
+
+@pytest.mark.parametrize(
+    ("subscription", "chat", "state", "support", "screen"),
+    [
+        ({}, False, None, False, True),
+        ({}, True, None, True, True),
+        ({"active": False}, False, None, True, False),
+        (None, False, None, True, False),
+        ({}, False, Subscription.PROMOCODE, False, False),
+    ],
+)
+async def test_the_bot_answers_a_config_request_itself(subscription, chat, state, support, screen):
+    payload = data(FakeRedis(**({KEY: "{}"} if chat else {})), state=state)
+    payload[USER_KEY] = make_user(
+        telegram_id=UID,
+        subscription=None if subscription is None else make_subscription(**subscription),
+    )
+    message = _message(text="📄 Дай конфиг")
+    assert bool(await SupportChat()(message, **payload)) == support
+    assert await ConfigRequest()(message, **payload) == screen
 
 
 async def press(button, redis_client, on=True):
