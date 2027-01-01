@@ -38,7 +38,8 @@ renewing comes first; out of traffic, changing the plan does, because renewing d
 profile, the proxy, the iPhone app and the legal links are under «Ещё» (`MainMenu.INFO`). At most two buttons in a row:
 Telegram cuts a third one on a phone.
 «Подключить ещё устройство» shows a QR code and the link, never opens `/connect/<token>` by itself: on Apple devices that
-link belongs to the Compono app, so it would open the app on the same device.
+link belongs to the Compono app, so it would open the app on the same device. «Инструкция» and the guide in help use
+`/guide/<token>`, the same page at an address the app does not take.
 
 The owner approved the wording of every menu on 2026-12-31. The words of banners, plans, periods and the mini app are in
 `assets/translations/ru/menu.ftl`, never in Python: `t("key", ...)` from `src/core/i18n/texts.py` reads them where no

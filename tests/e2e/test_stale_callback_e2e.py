@@ -240,7 +240,7 @@ async def test_connect_for_paid_user(shop: ShopE2E) -> None:
     labels = [b.get("text", "") for b in buttons(connect)]
     guide = next(b for b in buttons(connect) if "инструкци" in b.get("text", "").lower())
     print("[Подключиться] guide url:", guide.get("url"))
-    assert "/connect/" in (guide.get("url") or "")
+    assert "/guide/" in (guide.get("url") or "")
     before_link = time.time()
     await tap(shop, connect, "ссылку")
     sent = [r for r in user_screens(shop, before_link, PAID_ID) if r["method"] == "sendMessage"]

@@ -69,6 +69,10 @@ class Connection:
     def takes_another_device(self) -> bool:
         return self.used and self.has_room
 
+    @property
+    def needs_only_the_guide(self) -> bool:
+        return self.used and not self.has_room
+
 
 async def load_connection(
     user: UserDto, remnawave: RemnawaveService, billing: BillingClient

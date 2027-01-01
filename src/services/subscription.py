@@ -29,6 +29,10 @@ from .base import BaseService
 T = TypeVar("T", SubscriptionDto, RemnaSubscriptionDto)
 
 
+def _token(subscription_url: str) -> str:
+    return urlparse(subscription_url).path.rstrip("/").split("/")[-1]
+
+
 class SubscriptionService(BaseService):
     billing: BillingClient
 
@@ -63,9 +67,12 @@ class SubscriptionService(BaseService):
     def build_connect_url(
         subscription_url: str, website_url: str = "https://componovpn.com"
     ) -> str:
-        parsed = urlparse(subscription_url)
-        token = parsed.path.rstrip("/").split("/")[-1]
-        return f"{website_url.rstrip('/')}/connect/{token}"
+        return f"{website_url.rstrip('/')}/connect/{_token(subscription_url)}"
+
+    @staticmethod
+    def build_guide_url(subscription_url: str, website_url: str = "https://componovpn.com") -> str:
+        """The same page as `/connect/`, at an address the Apple app does not open by itself."""
+        return f"{website_url.rstrip('/')}/guide/{_token(subscription_url)}"
 
     @staticmethod
     def build_ios_app_url(website_url: str = "https://componovpn.com") -> str:

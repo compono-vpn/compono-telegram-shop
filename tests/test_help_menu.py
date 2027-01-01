@@ -273,6 +273,7 @@ async def test_connect_offers_plans_only_when_a_plan_would_help():
         _, shown = await render(HelpTopic.CONNECT, make_user(subscription=subscription))
         assert ("plans" in shown) is plans
         assert ("guide" in shown) is (subscription is PAID)
+        assert "guide" not in shown or "/guide/" in shown["guide"]
 
 
 @pytest.mark.parametrize("topic", [HelpTopic.CONNECT, HelpTopic.PAID, HelpTopic.PAY, HelpTopic.LINK])

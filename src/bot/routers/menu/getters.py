@@ -165,7 +165,12 @@ async def connect_getter(
     subscription = user.current_subscription
     url = ""
     if subscription and subscription.url:
-        url = SubscriptionService.build_connect_url(subscription.url, config.website_url)
+        build = (
+            SubscriptionService.build_guide_url
+            if dialog_manager.dialog_data.get("guide")
+            else SubscriptionService.build_connect_url
+        )
+        url = build(subscription.url, config.website_url)
     return {"url": url, "other_device": bool(dialog_manager.dialog_data.get("other_device"))}
 
 

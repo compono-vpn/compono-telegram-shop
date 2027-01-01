@@ -73,7 +73,7 @@ def _topic_data(
         "plan_until": until,
         "plan_works": state in WORKING_PLANS,
         "has_paid_plan": int(state in PAID_PLANS),
-        "guide_url": SubscriptionService.build_connect_url(subscription.url, config.website_url)
+        "guide_url": SubscriptionService.build_guide_url(subscription.url, config.website_url)
         if subscription and subscription.url
         else "",
         "solvable": True,

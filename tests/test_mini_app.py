@@ -13,7 +13,7 @@ from remnapy.models.hwid import HwidDeviceDto
 
 from src.api.mini_app.auth import current_user
 from src.api.mini_app.checkout import can_buy, purchase_type_for
-from src.api.mini_app.routes import PREFIX, _connect_label, register_mini_app, router
+from src.api.mini_app.routes import PREFIX, _connect_label, _connect_url, register_mini_app, router
 from src.core.enums import MiniAppAudience, PurchaseType, SubscriptionStatus
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.client import BillingClientError
@@ -170,15 +170,19 @@ def test_the_app_is_sent_compressed(tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("used", "has_room", "more", "label"),
+    ("used", "has_room", "more", "label", "page"),
     [
-        (False, True, False, "Подключить VPN"),
-        (True, True, True, "Подключить ещё устройство"),
-        (True, False, False, "Инструкция"),
+        (False, True, False, "Подключить VPN", "connect"),
+        (True, True, True, "Подключить ещё устройство", "connect"),
+        (True, False, False, "Инструкция", "guide"),
     ],
 )
-def test_only_a_connected_customer_with_room_gets_the_code(used, has_room, more, label) -> None:
+def test_only_a_connected_customer_with_room_gets_the_code(
+    used, has_room, more, label, page
+) -> None:
     connection = Connection(used=used, has_room=has_room)
 
     assert connection.takes_another_device is more
     assert _connect_label(connection) == label
+    url = _connect_url(connection, "https://sub.test/connect/FakeSubToken0001", "https://site.test")
+    assert url == f"https://site.test/{page}/FakeSubToken0001"

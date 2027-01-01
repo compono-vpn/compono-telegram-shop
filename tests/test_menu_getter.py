@@ -297,6 +297,15 @@ async def test_connect_getter_builds_the_link_only_with_a_subscription():
     assert data["url"] == "https://componovpn.com/connect/abc123"
 
 
+async def test_the_guide_button_gets_an_address_the_app_does_not_open():
+    manager = make_dialog_manager()
+    manager.dialog_data["guide"] = True
+
+    data = await connect_getter(manager, make_config(), _sub())
+
+    assert data["url"] == "https://componovpn.com/guide/abc123"
+
+
 async def test_the_guide_lives_on_the_website_never_on_the_mirror_host():
     user = _sub()
     user.current_subscription.url = "https://getfastlink.online/connect/FakeSubToken0001"

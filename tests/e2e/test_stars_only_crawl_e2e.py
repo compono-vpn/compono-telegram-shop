@@ -67,6 +67,7 @@ ALLOWED_URL_PREFIXES = (
     "https://t.me/",
     "tg://",
     "https://componovpn.com/connect/",
+    "https://componovpn.com/guide/",
     "https://componovpn.com/ios",
     "https://componovpn.com/ru/terms",
     "https://componovpn.com/ru/privacy",

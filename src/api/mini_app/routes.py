@@ -108,6 +108,12 @@ def _connect_label(connection: Connection) -> str:
     return t("btn-menu-connect-more" if connection.takes_another_device else "btn-menu-guide")
 
 
+def _connect_url(connection: Connection, subscription_url: str, website_url: str) -> str:
+    if connection.needs_only_the_guide:
+        return SubscriptionService.build_guide_url(subscription_url, website_url)
+    return SubscriptionService.build_connect_url(subscription_url, website_url)
+
+
 def _buy_label(paid: bool, out_of_traffic: bool, offer: Optional[MonthOffer]) -> str:
     if out_of_traffic:
         return t("btn-menu-change")
@@ -238,7 +244,7 @@ async def me(
         "buy": _buy_label(paid, out_of_traffic, offer) if buying else "",
         "plan_id": subscription.plan.id if paid and subscription else None,
         "out_of_traffic": out_of_traffic,
-        "connect_url": SubscriptionService.build_connect_url(subscription.url, config.website_url)
+        "connect_url": _connect_url(connection, subscription.url, config.website_url)
         if active and subscription and subscription.url
         else "",
         "connect_label": _connect_label(connection),

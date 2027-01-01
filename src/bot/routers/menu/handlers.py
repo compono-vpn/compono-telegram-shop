@@ -393,7 +393,9 @@ async def on_connect_open(
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
     subscription = user.current_subscription
     other_device = widget.widget_id == "connect_more"
-    if widget_service.enabled and subscription and subscription.url and not other_device:
+    guide = widget.widget_id in ("connect_guide", "connect_second")
+    opens_here = not other_device and not guide
+    if widget_service.enabled and subscription and subscription.url and opens_here:
         try:
             await widget_service.send_connect(user, subscription)
             dialog_manager.show_mode = ShowMode.NO_UPDATE
@@ -401,6 +403,7 @@ async def on_connect_open(
         except Exception:
             logger.opt(exception=True).warning(f"{log(user)} Connect card failed, opening the menu")
     dialog_manager.dialog_data["other_device"] = other_device
+    dialog_manager.dialog_data["guide"] = guide
     await dialog_manager.switch_to(MainMenu.CONNECT)
 
 
