@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from aiogram.types import BufferedInputFile
 from aiogram_dialog.widgets.kbd import Button, SwitchTo, Url
 
 from src.bot.routers.menu.dialog import connect, info, menu
 from src.bot.routers.menu.handlers import (
     on_connect_open,
+    on_connect_qr,
     on_menu_plans,
     on_menu_renew,
     on_month_offer,
@@ -21,7 +23,14 @@ from src.bot.routers.subscription.handlers import (
     SHOW_PLANS_KEY,
 )
 from src.bot.states import MainMenu, Subscription
-from src.core.constants import PURCHASE_PREFIX
+from src.core.constants import PURCHASE_PREFIX, USER_KEY
+from tests.conftest import (
+    make_config,
+    make_dialog_manager,
+    make_subscription,
+    make_user,
+    unwrap_inject,
+)
 
 
 def _widgets(window):
@@ -102,3 +111,39 @@ def test_the_guide_never_makes_a_third_button_in_a_row(data, shown):
         for name in ("connect_guide", "connect_second")
         if widgets[name].is_(data, MagicMock())
     ] == shown
+
+
+@pytest.mark.parametrize(
+    ("other_device", "shown"),
+    [
+        (False, {"connect_guide", "connect_give_link", "back"}),
+        (True, {"connect_qr", "connect_give_link", "connect_this_device", "back"}),
+    ],
+)
+def test_another_device_gets_a_qr_code_not_a_link_to_open_here(other_device, shown):
+    data = {"url": "https://componovpn.com/connect/FakeSubToken0001", "other_device": other_device}
+
+    visible = {
+        widget_id
+        for widget_id, widget in _widgets(connect).items()
+        if widget.is_(data, MagicMock())
+    }
+
+    assert visible == shown
+
+
+async def test_the_qr_code_carries_the_connect_link():
+    user = make_user(subscription=make_subscription())
+    user.current_subscription.url = "https://getfastlink.online/connect/FakeSubToken0001"
+    manager = make_dialog_manager()
+    manager.middleware_data[USER_KEY] = user
+    notifications = MagicMock(notify_user=AsyncMock())
+
+    with patch("src.bot.routers.menu.handlers.qr_picture") as picture:
+        picture.return_value = BufferedInputFile(b"", "qr.png")
+        await unwrap_inject(on_connect_qr)(
+            MagicMock(), MagicMock(), manager, make_config(), notifications
+        )
+
+    picture.assert_called_once_with("https://componovpn.com/connect/FakeSubToken0001")
+    notifications.notify_user.assert_awaited_once()

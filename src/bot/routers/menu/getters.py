@@ -166,7 +166,7 @@ async def connect_getter(
     url = ""
     if subscription and subscription.url:
         url = SubscriptionService.build_connect_url(subscription.url, config.website_url)
-    return {"url": url}
+    return {"url": url, "other_device": bool(dialog_manager.dialog_data.get("other_device"))}
 
 
 @inject

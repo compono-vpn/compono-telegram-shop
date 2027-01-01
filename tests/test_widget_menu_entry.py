@@ -38,6 +38,23 @@ async def test_connect_opens_the_submenu_when_widgets_are_off_or_fail():
         dm.switch_to.assert_awaited_once_with(MainMenu.CONNECT)
 
 
+async def test_only_the_another_device_button_opens_the_screen_for_another_device():
+    for widget_id in ("connect", "connect_guide", "connect_more"):
+        dm = _dm(make_user(subscription=make_subscription()))
+        button = MagicMock(widget_id=widget_id)
+        await unwrap_inject(on_connect_open)(MagicMock(), button, dm, _widgets(False))
+        assert dm.dialog_data["other_device"] is (widget_id == "connect_more")
+
+
+async def test_another_device_never_gets_the_card_that_opens_here():
+    dm, svc = _dm(make_user(subscription=make_subscription())), _widgets(True)
+    await unwrap_inject(on_connect_open)(
+        MagicMock(), MagicMock(widget_id="connect_more"), dm, svc
+    )
+    svc.send_connect.assert_not_awaited()
+    dm.switch_to.assert_awaited_once_with(MainMenu.CONNECT)
+
+
 async def test_subscription_sends_a_card_or_opens_the_dialog():
     dm, svc = _dm(make_user()), _widgets(True)
     await unwrap_inject(on_subscription_open)(MagicMock(), MagicMock(), dm, svc)

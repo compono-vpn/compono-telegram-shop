@@ -102,6 +102,8 @@ async def test_home_shows_the_same_card_as_the_bot(shop: ShopE2E) -> None:
     assert trial["card"]["label"] == "Пробный период" and trial["buy"] == "Купить от 119 ₽"
     assert paid["card"]["label"].startswith("«Старт» оплачен до ") and paid["buy"] == "Продлить"
     assert "/connect/" in paid["connect_url"]
+    assert not trial["connect_more"]
+    assert paid["connect_more"] == (paid["connect_label"] == "Подключить ещё устройство")
 
 
 async def test_without_traffic_the_app_offers_another_plan(shop: ShopE2E) -> None:

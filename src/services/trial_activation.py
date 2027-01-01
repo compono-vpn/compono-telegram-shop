@@ -65,6 +65,10 @@ class Connection:
     used: bool = False
     has_room: bool = False
 
+    @property
+    def takes_another_device(self) -> bool:
+        return self.used and self.has_room
+
 
 async def load_connection(
     user: UserDto, remnawave: RemnawaveService, billing: BillingClient

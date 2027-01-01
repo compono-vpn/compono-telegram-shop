@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { WebApp } from "@/lib/telegram"
+import { QRCodeSVG } from "qrcode.react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import map from "@/assets/map.webp"
@@ -15,15 +16,17 @@ import {
   Segments,
 } from "@/components/ui"
 import { api, type Choice, type Me, type Method, type Payment } from "@/lib/api"
+import { copyText } from "@/lib/utils"
 import { errorText, w } from "@/lib/words"
 
-type Page = "home" | "plans" | "methods" | "waiting" | "paid" | "devices"
+type Page = "home" | "plans" | "methods" | "waiting" | "paid" | "devices" | "connect"
 
 const BACK: Partial<Record<Page, Page>> = {
   plans: "home",
   methods: "plans",
   waiting: "methods",
   devices: "home",
+  connect: "home",
 }
 const FINAL = ["COMPLETED", "CANCELED", "FAILED", "REFUNDED"]
 
@@ -86,7 +89,9 @@ function Home({ me, go }: { me: Me; go: (page: Page) => void }) {
         {(me.connect_url || me.has_devices || (me.trial && me.buy)) && (
           <Group>
             {me.connect_url && !connectFirst && (
-              <LinkRow onClick={connect}>{me.connect_label}</LinkRow>
+              <LinkRow onClick={me.connect_more ? () => go("connect") : connect}>
+                {me.connect_label}
+              </LinkRow>
             )}
             {connectFirst && me.buy && <LinkRow onClick={() => go("plans")}>{me.buy}</LinkRow>}
             {me.has_devices && <LinkRow onClick={() => go("devices")}>{w("devices")}</LinkRow>}
@@ -269,6 +274,25 @@ function Paid({ me, ready, home }: { me: Me; ready: boolean; home: () => void })
   )
 }
 
+function ConnectPage({ url }: { url: string }) {
+  const copy = async () => {
+    if (await copyText(url)) toast.success(w("link_copied"))
+    else WebApp.showAlert(url)
+  }
+  return (
+    <Screen footer={<Button onClick={copy}>{w("copy_link")}</Button>}>
+      <Heading>{w("connect_more")}</Heading>
+      <p className="text-[17px] text-muted">{w("other_device")}</p>
+      <div className="mx-auto my-6 w-fit rounded-2xl bg-white p-4">
+        <QRCodeSVG value={url} size={232} level="M" title={w("connect_more")} />
+      </div>
+      <Group>
+        <LinkRow onClick={() => openLink(url)}>{w("this_device")}</LinkRow>
+      </Group>
+    </Screen>
+  )
+}
+
 function DevicesPage() {
   const client = useQueryClient()
   const { data, error, refetch } = useQuery({ queryKey: ["devices"], queryFn: api.devices })
@@ -368,6 +392,11 @@ export function App() {
     }
   }, [status, page, client])
 
+  // The subscription can end while the code is on the screen.
+  useEffect(() => {
+    if (page === "connect" && me.data?.connect_url === "") go("home")
+  }, [page, me.data])
+
   if (me.error && !me.data) return <Failed text={errorText(me.error)} retry={() => me.refetch()} />
   if (!me.data) return <Loading />
 
@@ -396,5 +425,6 @@ export function App() {
   if (page === "waiting" && payment) return <Waiting open={() => launch(payment, () => go("methods"))} />
   if (page === "paid") return <Paid me={me.data} ready={subscriptionOf(me.data) !== before} home={() => go("home")} />
   if (page === "devices") return <DevicesPage />
+  if (page === "connect" && me.data.connect_url) return <ConnectPage url={me.data.connect_url} />
   return <Home me={me.data} go={go} />
 }

@@ -105,7 +105,7 @@ def _change_note(user: UserDto, plan: PlanDto) -> str:
 def _connect_label(connection: Connection) -> str:
     if not connection.used:
         return t("btn-menu-connect")
-    return t("btn-menu-connect-more" if connection.has_room else "btn-menu-guide")
+    return t("btn-menu-connect-more" if connection.takes_another_device else "btn-menu-guide")
 
 
 def _buy_label(paid: bool, out_of_traffic: bool, offer: Optional[MonthOffer]) -> str:
@@ -243,6 +243,7 @@ async def me(
         else "",
         "connect_label": _connect_label(connection),
         "connect_first": active and not connection.used,
+        "connect_more": connection.takes_another_device,
         "has_devices": bool(active and subscription and subscription.has_devices_limit),
         "proxy_url": (
             (primary_phone_url(proxy) or primary_desktop_url(proxy)) if proxy.entitled else ""

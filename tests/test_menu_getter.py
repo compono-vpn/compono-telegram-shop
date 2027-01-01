@@ -289,7 +289,10 @@ async def test_a_billing_failure_is_reported_as_a_menu_error():
 async def test_connect_getter_builds_the_link_only_with_a_subscription():
     manager = make_dialog_manager()
 
-    assert await connect_getter(manager, make_config(), make_user()) == {"url": ""}
+    assert await connect_getter(manager, make_config(), make_user()) == {
+        "url": "",
+        "other_device": False,
+    }
     data = await connect_getter(manager, make_config(), _sub())
     assert data["url"] == "https://componovpn.com/connect/abc123"
 

@@ -10,6 +10,7 @@ export type Me = {
   connect_url: string
   connect_label: string
   connect_first: boolean
+  connect_more: boolean
   has_devices: boolean
   proxy_url: string
   support_url: string

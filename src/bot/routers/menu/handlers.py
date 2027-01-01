@@ -25,6 +25,7 @@ from src.core.i18n.texts import other_language, t
 from src.core.metrics import TV_PAIR_TOTAL
 from src.core.utils.formatters import format_user_log as log
 from src.core.utils.message_payload import MessagePayload
+from src.core.utils.qr import qr_picture
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.client import BillingClientError
 from src.models.dto import UserDto
@@ -33,6 +34,7 @@ from src.services.experiment import TRIAL_EXPERIMENT_KEY, ExperimentService
 from src.services.notification import NotificationService
 from src.services.referral import ReferralService
 from src.services.remnawave import BetaTesterEnrollmentResult, RemnawaveService
+from src.services.subscription import SubscriptionService
 from src.services.tv_pair import code_from_start_text, confirm_keyboard, display_code
 from src.services.tv_pair import log_code as log_tv_code
 from src.services.user import UserService
@@ -291,7 +293,7 @@ async def on_show_qr(
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
 
     ref_link = await referral_service.get_ref_link(user.referral_code)
-    ref_qr = referral_service.get_ref_qr(ref_link)
+    ref_qr = qr_picture(ref_link)
 
     await notification_service.notify_user(
         user=user,
@@ -301,6 +303,32 @@ async def on_show_qr(
             media_type=MediaType.PHOTO,
         ),
     )
+
+
+@inject
+async def on_connect_qr(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    config: FromDishka[AppConfig],
+    notification_service: FromDishka[NotificationService],
+) -> None:
+    user: UserDto = dialog_manager.middleware_data[USER_KEY]
+    subscription = user.current_subscription
+
+    if not subscription or not subscription.url:
+        return
+
+    url = SubscriptionService.build_connect_url(subscription.url, config.website_url)
+    await notification_service.notify_user(
+        user=user,
+        payload=MessagePayload.not_deleted(
+            i18n_key="msg-menu-connect-qr",
+            media=qr_picture(url),
+            media_type=MediaType.PHOTO,
+        ),
+    )
+    logger.info(f"{log(user)} Sent the connect QR code")
 
 
 @inject
@@ -364,13 +392,15 @@ async def on_connect_open(
 ) -> None:
     user: UserDto = dialog_manager.middleware_data[USER_KEY]
     subscription = user.current_subscription
-    if widget_service.enabled and subscription and subscription.url:
+    other_device = widget.widget_id == "connect_more"
+    if widget_service.enabled and subscription and subscription.url and not other_device:
         try:
             await widget_service.send_connect(user, subscription)
             dialog_manager.show_mode = ShowMode.NO_UPDATE
             return
         except Exception:
             logger.opt(exception=True).warning(f"{log(user)} Connect card failed, opening the menu")
+    dialog_manager.dialog_data["other_device"] = other_device
     await dialog_manager.switch_to(MainMenu.CONNECT)
 
 

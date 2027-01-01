@@ -38,6 +38,7 @@ from .getters import (
 from .handlers import (
     on_connect_give_link,
     on_connect_open,
+    on_connect_qr,
     on_device_delete,
     on_get_trial,
     on_invite,
@@ -461,13 +462,24 @@ tg_proxy = Window(
 
 connect = Window(
     CardBanner("connect"),
-    I18nFormat("msg-menu-connect"),
+    I18nFormat("msg-menu-connect", when=~F["other_device"]),
+    I18nFormat("msg-menu-connect-more", when=F["other_device"]),
+    Row(
+        Button(
+            text=I18nFormat("btn-menu-invite-qr"),
+            id="connect_qr",
+            on_click=on_connect_qr,
+            style=ACTION_STYLE,
+            when=F["other_device"],
+        ),
+    ),
     Row(
         Url(
             text=I18nFormat("btn-menu-connect-guide"),
             id="connect_guide",
             url=Format("{url}"),
             style=ACTION_STYLE,
+            when=~F["other_device"],
         ),
     ),
     Row(
@@ -475,6 +487,14 @@ connect = Window(
             text=I18nFormat("btn-menu-connect-give-link"),
             id="connect_give_link",
             on_click=on_connect_give_link,
+        ),
+    ),
+    Row(
+        Url(
+            text=I18nFormat("app-this-device"),
+            id="connect_this_device",
+            url=Format("{url}"),
+            when=F["other_device"],
         ),
     ),
     Row(

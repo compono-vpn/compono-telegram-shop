@@ -65,6 +65,8 @@ msg-menu-devices =
     *[0] To disconnect a device, tap ❌ next to it. Need more devices? Change your plan.
     }
 msg-menu-connect = The guide shows every step. If you already have a VPN app, just get the link.
+msg-menu-connect-more = Tap “QR code” and point the other device’s camera at it. If that device already has a VPN app, just get the link.
+msg-menu-connect-qr = Point the other device’s camera at the code. Do not send it to anyone: whoever has it can use your subscription.
 msg-menu-connect-link =
     Your connection link:
 

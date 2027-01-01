@@ -65,6 +65,8 @@ msg-menu-devices =
     *[0] Qurilmani uzish uchun yonidagi ❌ tugmasini bosing. Koʻproq qurilma kerakmi? Tarifni almashtiring.
     }
 msg-menu-connect = Qoʻllanmada hammasi bosqichma-bosqich koʻrsatilgan. VPN ilovangiz allaqachon boʻlsa, faqat havolani oling.
+msg-menu-connect-more = «QR-kod» tugmasini bosing va boshqa qurilma kamerasini kodga qarating. Agar u yerda VPN ilovasi boʻlsa, faqat havolani oling.
+msg-menu-connect-qr = Boshqa qurilma kamerasini kodga qarating. Uni hech kimga yubormang: u orqali obunangizdan foydalanish mumkin.
 msg-menu-connect-link =
     Ulanish havolangiz:
 

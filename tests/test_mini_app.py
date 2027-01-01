@@ -13,13 +13,14 @@ from remnapy.models.hwid import HwidDeviceDto
 
 from src.api.mini_app.auth import current_user
 from src.api.mini_app.checkout import can_buy, purchase_type_for
-from src.api.mini_app.routes import PREFIX, register_mini_app, router
+from src.api.mini_app.routes import PREFIX, _connect_label, register_mini_app, router
 from src.core.enums import MiniAppAudience, PurchaseType, SubscriptionStatus
 from src.infrastructure.billing import BillingClient
 from src.infrastructure.billing.client import BillingClientError
 from src.services.experiment import ExperimentService
 from src.services.mini_app_button import set_mini_app_button
 from src.services.remnawave import RemnawaveService
+from src.services.trial_activation import Connection
 from tests.conftest import make_subscription, make_user
 
 
@@ -166,3 +167,18 @@ def test_the_app_is_sent_compressed(tmp_path) -> None:
 
     assert response.headers["content-encoding"] == "gzip"
     assert response.text == "let a = 1;" * 1000
+
+
+@pytest.mark.parametrize(
+    ("used", "has_room", "more", "label"),
+    [
+        (False, True, False, "Подключить VPN"),
+        (True, True, True, "Подключить ещё устройство"),
+        (True, False, False, "Инструкция"),
+    ],
+)
+def test_only_a_connected_customer_with_room_gets_the_code(used, has_room, more, label) -> None:
+    connection = Connection(used=used, has_room=has_room)
+
+    assert connection.takes_another_device is more
+    assert _connect_label(connection) == label
