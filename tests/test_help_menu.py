@@ -46,11 +46,16 @@ from tests.conftest import (
 )
 from tests.test_menu_getter import call_menu_getter
 
+# One clock for the payments below and for the code under test. They are made when pytest reads this
+# file, and on a slow build server the tests run more than five minutes later: a payment of this
+# minute was then no longer fresh, and the tests failed.
+NOW = datetime_now()
+
 PAID = make_subscription()
 TRIAL = make_subscription(plan_id=9, is_trial=True)
 EXPIRED = make_subscription(active=False)
 LIMITED = make_subscription().model_copy(update={"status": SubscriptionStatus.LIMITED})
-ENDS_SOON = make_subscription().model_copy(update={"expire_at": datetime_now() + timedelta(days=3)})
+ENDS_SOON = make_subscription().model_copy(update={"expire_at": NOW + timedelta(days=3)})
 DISABLED = make_subscription().model_copy(update={"status": SubscriptionStatus.DISABLED})
 FAKE_TOKEN = "abc123"
 
@@ -64,6 +69,11 @@ GETTERS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _one_clock(monkeypatch):
+    monkeypatch.setattr("src.services.help_checks.datetime_now", lambda: NOW)
+
+
 def tx(
     status="COMPLETED", age_days=1, duration=30, plan_id=2, plan_type="BOTH", is_test=False, gateway="PLATEGA", updated_days=None
 ):
@@ -72,8 +82,8 @@ def tx(
         IsTest=is_test,
         GatewayType=gateway,
         Plan=BillingPlanSnapshot(id=plan_id, type=plan_type, duration=duration),
-        CreatedAt=datetime_now() - timedelta(days=age_days),
-        UpdatedAt=None if updated_days is None else datetime_now() - timedelta(days=updated_days),
+        CreatedAt=NOW - timedelta(days=age_days),
+        UpdatedAt=None if updated_days is None else NOW - timedelta(days=updated_days),
     )
 
 
